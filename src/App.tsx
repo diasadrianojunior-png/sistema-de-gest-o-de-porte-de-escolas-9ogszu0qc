@@ -25,6 +25,7 @@ import Auditoria from './pages/Auditoria'
 import LimpezaBancoPage from './pages/LimpezaBanco'
 import VinculaUsuarioUnidade from './pages/VinculaUsuarioUnidade'
 import CentralAjuda from './pages/CentralAjuda'
+import ExcedentesDistribuicao from './pages/ExcedentesDistribuicao'
 import { RouteGuard } from './components/RouteGuard'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
@@ -79,6 +80,14 @@ const App = () => (
               element={
                 <RouteGuard menuKey="porte_escola">
                   <PorteEscolaAnoPage />
+                </RouteGuard>
+              }
+            />
+            <Route
+              path="/cadastros-mestres/excedentes-distribuicao"
+              element={
+                <RouteGuard menuKey="excedentes_distribuicao">
+                  <ExcedentesDistribuicao />
                 </RouteGuard>
               }
             />
