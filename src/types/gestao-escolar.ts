@@ -598,6 +598,10 @@ export interface ProfissionalVaga {
 
 export type ClasseProfissional = 'Antigos na Rede' | 'Novos na Rede'
 
+/** Opções exatas do "Período de Fixação" do profissional (obrigatório) */
+export type PeriodoFixacao = 'Manhã' | 'Tarde' | 'Integral' | 'Noite'
+export const PERIODOS_FIXACAO: PeriodoFixacao[] = ['Manhã', 'Tarde', 'Integral', 'Noite']
+
 export type TipoVinculoVaga = 'CARGO' | 'FUNCAO'
 
 // Vínculo N:N entre Profissional e Especialização (Especialidade(s) do Profissional)
@@ -620,8 +624,12 @@ export interface Profissional {
   data_nascimento?: string | null
   classe?: ClasseProfissional | string | null
   classificacao_concurso?: string | null
-  /** E-mail do Profissional: opcional; validado no formato quando preenchido */
+  /** E-mail do Profissional: opcional; validado no formato e no domínio institucional quando preenchido */
   email_profissional?: string | null
+  /** Período de Fixação: OBRIGATÓRIO — Manhã | Tarde | Integral | Noite */
+  periodo_fixacao?: PeriodoFixacao | string | null
+  /** Número de dias afastado sem remuneração: OPCIONAL, numérico, não negativo (nulo = sem valor) */
+  dias_afastado_sem_remuneracao?: number | null
   /** Código do Profissional no SAMA: OBRIGATÓRIO e ÚNICO entre os profissionais */
   codigo_sama?: string
   /** Matrícula(s): OBRIGATÓRIO (ao menos uma), múltiplo, sem repetição */

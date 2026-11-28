@@ -6,6 +6,8 @@ import {
   ClasseProfissional,
   TipoVinculoVaga,
   Especializacao,
+  PeriodoFixacao,
+  PERIODOS_FIXACAO,
 } from '@/types/gestao-escolar'
 import { registrarAuditoria } from './auditoria'
 import {
@@ -196,8 +198,12 @@ export interface SalvarProfissionalInput {
   data_nascimento?: string | null
   classe?: ClasseProfissional | string | null
   classificacao_concurso?: string | null
-  /** E-mail do Profissional: campo opcional; validado no formato quando preenchido */
+  /** E-mail do Profissional: campo obrigatório; validado no formato e no domínio institucional */
   email_profissional?: string | null
+  /** Período de Fixação: OBRIGATÓRIO — Manhã | Tarde | Integral | Noite */
+  periodo_fixacao?: string | null
+  /** Número de dias afastado sem remuneração: OPCIONAL, numérico, não negativo (nulo = sem valor) */
+  dias_afastado_sem_remuneracao?: number | null
   /** Código do Profissional no SAMA: OBRIGATÓRIO e ÚNICO entre os profissionais */
   codigo_sama?: string
   /** Matrícula(s): OBRIGATÓRIO (ao menos uma), múltiplo, sem repetição */
@@ -248,10 +254,15 @@ export function calcularClasseProfissional(
 }
 
 /**
- * Valida o formato do E-mail do Profissional quando informado.
- * Campo opcional: vazio/nulo é válido; preenchido, precisa ter formato "algo@dominio.tld".
+ * Valida o formato e o domínio do E-mail do Profissional quando informado.
+ * Campo obrigatório: precisa ter formato "algo@dominio.tld" E ser institucional
+ * (@educa.cambe.pr.gov.br). Profissionais legados com outro domínio podem preservar
+ * o valor anterior (validação de preservação feita na tela), mas qualquer alteração
+ * exige o domínio institucional.
  * Retorna a mensagem de erro amigável ou null quando válido.
  */
+export const DOMINIO_EMAIL_INSTITUCIONAL = '@educa.cambe.pr.gov.br'
+
 export function validarEmailProfissional(email?: string | null): string | null {
   const valor = (email || '').trim()
   if (!valor) return null
@@ -259,10 +270,59 @@ export function validarEmailProfissional(email?: string | null): string | null {
   // Regex simples e objetiva: parte local + @ + domínio com pelo menos um ponto
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
   if (!emailRegex.test(valor)) {
-    return 'E-mail inválido: informe um endereço no formato nome@dominio (ex.: professor@escola.gov.br).'
+    return 'E-mail inválido: informe um endereço no formato nome@dominio (ex.: professor@educa.cambe.pr.gov.br).'
+  }
+
+  if (!valor.toLowerCase().endsWith(DOMINIO_EMAIL_INSTITUCIONAL)) {
+    return `O e-mail deve ser institucional (${DOMINIO_EMAIL_INSTITUCIONAL}).`
   }
 
   return null
+}
+
+/**
+ * Valida o "Período de Fixação": campo OBRIGATÓRIO, uma das opções
+ * exatas Manhã | Tarde | Integral | Noite.
+ * Retorna a mensagem amigável ou null quando válido.
+ */
+export function validarPeriodoFixacao(valor?: string | null): string | null {
+  const v = (valor || '').trim()
+  if (!v) {
+    return 'Período de Fixação é obrigatório: selecione entre Manhã, Tarde, Integral ou Noite.'
+  }
+  if (!PERIODOS_FIXACAO.includes(v as PeriodoFixacao)) {
+    return `Período de Fixação inválido: use apenas Manhã, Tarde, Integral ou Noite (recebido "${v}").`
+  }
+  return null
+}
+
+/**
+ * Normaliza o "Número de dias afastado sem remuneração": campo OPCIONAL, numérico,
+ * não negativo. Vazio/nulo => null (sem valor). Rejeita valores inválidos com mensagem.
+ * Retorna { valor, erro }.
+ */
+export function validarDiasAfastadoSemRemuneracao(valor?: string | number | null): {
+  valor: number | null
+  erro: string | null
+} {
+  if (valor === null || valor === undefined || (typeof valor === 'string' && !valor.trim())) {
+    return { valor: null, erro: null }
+  }
+  const num = typeof valor === 'number' ? valor : Number(String(valor).replace(',', '.'))
+  if (!Number.isFinite(num)) {
+    return {
+      valor: null,
+      erro: 'Número de dias afastado sem remuneração inválido: informe um número (ex.: 10 ou 10,5).',
+    }
+  }
+  if (num < 0) {
+    return {
+      valor: null,
+      erro: 'Número de dias afastado sem remuneração não pode ser negativo.',
+    }
+  }
+  // Arredonda para 1 casa decimal (meio dia de afastamento é permitido)
+  return { valor: Math.round(num * 10) / 10, erro: null }
 }
 
 /**
@@ -392,6 +452,17 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     ? input.email_profissional.trim()
     : null
 
+  // Período de Fixação: OBRIGATÓRIO (Manhã | Tarde | Integral | Noite)
+  const erroPeriodoFixacao = validarPeriodoFixacao(input.periodo_fixacao)
+  if (erroPeriodoFixacao) throw new Error(erroPeriodoFixacao)
+  const periodoFixacaoNormalizado = (input.periodo_fixacao || '').trim()
+
+  // Número de dias afastado sem remuneração: OPCIONAL, numérico, não negativo
+  const resultadoDiasAfastado = validarDiasAfastadoSemRemuneracao(
+    input.dias_afastado_sem_remuneracao,
+  )
+  if (resultadoDiasAfastado.erro) throw new Error(resultadoDiasAfastado.erro)
+
   // ===== NOVOS ATRIBUTOS =====
 
   // Código do Profissional no SAMA: OBRIGATÓRIO e ÚNICO
@@ -446,6 +517,8 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         classe: classeCalculada,
         classificacao_concurso: classificacaoConcursoNormalizada,
         email_profissional: emailProfissionalNormalizado,
+        periodo_fixacao: periodoFixacaoNormalizado,
+        dias_afastado_sem_remuneracao: resultadoDiasAfastado.valor,
         codigo_sama: codigoSamaNormalizado,
         matriculas: matriculasNormalizadas,
         status_profissional: input.status_profissional,
@@ -473,6 +546,8 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         classe: classeCalculada,
         classificacao_concurso: classificacaoConcursoNormalizada,
         email_profissional: emailProfissionalNormalizado,
+        periodo_fixacao: periodoFixacaoNormalizado,
+        dias_afastado_sem_remuneracao: resultadoDiasAfastado.valor,
         codigo_sama: codigoSamaNormalizado,
         matriculas: matriculasNormalizadas,
         status_profissional: input.status_profissional,
@@ -745,6 +820,8 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         classe: profissionalAnterior.classe || null,
         classificacao_concurso: profissionalAnterior.classificacao_concurso || null,
         email_profissional: profissionalAnterior.email_profissional || null,
+        periodo_fixacao: profissionalAnterior.periodo_fixacao || null,
+        dias_afastado_sem_remuneracao: profissionalAnterior.dias_afastado_sem_remuneracao ?? null,
         codigo_sama: profissionalAnterior.codigo_sama || null,
         matriculas: profissionalAnterior.matriculas || [],
         status_profissional: profissionalAnterior.status_profissional || null,
@@ -777,6 +854,8 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     classe: profissionalSalvo.classe || null,
     classificacao_concurso: profissionalSalvo.classificacao_concurso || null,
     email_profissional: profissionalSalvo.email_profissional || null,
+    periodo_fixacao: profissionalSalvo.periodo_fixacao || null,
+    dias_afastado_sem_remuneracao: profissionalSalvo.dias_afastado_sem_remuneracao ?? null,
     codigo_sama: profissionalSalvo.codigo_sama || null,
     matriculas: profissionalSalvo.matriculas || [],
     status_profissional: profissionalSalvo.status_profissional || null,
@@ -791,8 +870,8 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     acao: isEdicao ? 'Edição' : 'Criação',
     registro_codigo: profissionalSalvo.codigo || null,
     descricao: isEdicao
-      ? `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) atualizado. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrículas: ${profissionalSalvo.matriculas?.length ? profissionalSalvo.matriculas.join(', ') : 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`
-      : `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) cadastrado com sucesso. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrículas: ${profissionalSalvo.matriculas?.length ? profissionalSalvo.matriculas.join(', ') : 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`,
+      ? `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) atualizado. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrículas: ${profissionalSalvo.matriculas?.length ? profissionalSalvo.matriculas.join(', ') : 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`
+      : `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) cadastrado com sucesso. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrículas: ${profissionalSalvo.matriculas?.length ? profissionalSalvo.matriculas.join(', ') : 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`,
     detalhes: {
       profissional_id: profissionalId,
       nome: profissionalSalvo.nome,
@@ -803,6 +882,8 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
       classe: profissionalSalvo.classe,
       classificacao_concurso: profissionalSalvo.classificacao_concurso,
       email_profissional: profissionalSalvo.email_profissional || null,
+      periodo_fixacao: profissionalSalvo.periodo_fixacao || null,
+      dias_afastado_sem_remuneracao: profissionalSalvo.dias_afastado_sem_remuneracao ?? null,
       codigo_sama: profissionalSalvo.codigo_sama || null,
       matriculas: profissionalSalvo.matriculas || [],
       status_profissional: profissionalSalvo.status_profissional || null,
