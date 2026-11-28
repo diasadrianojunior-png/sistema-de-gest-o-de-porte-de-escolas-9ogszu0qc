@@ -628,6 +628,8 @@ export interface Profissional {
   data_nascimento?: string | null
   classe?: ClasseProfissional | string | null
   classificacao_concurso?: string | null
+  /** CPF do Profissional: OBRIGATÓRIO (11 dígitos) e ÚNICO entre os profissionais */
+  cpf?: string | null
   /** E-mail do Profissional: opcional; validado no formato e no domínio institucional quando preenchido */
   email_profissional?: string | null
   /** Período de Fixação: OBRIGATÓRIO — Manhã | Tarde | Integral | Noite */

@@ -63,6 +63,67 @@ export function validarCodigoSama(valor?: string | null): string | null {
 }
 
 /**
+ * Normaliza o CPF: remove tudo que não é dígito (pontos, hífen e espaços).
+ */
+export function normalizarCpf(valor?: string | null): string {
+  return (valor || '').replace(/\D+/g, '')
+}
+
+/**
+ * Formata o CPF para exibição no padrão 000.000.000-00.
+ * Retorna o valor original (ou "—") quando não tem 11 dígitos.
+ */
+export function formatarCpf(valor?: string | null): string {
+  const digitos = normalizarCpf(valor)
+  if (digitos.length !== 11) {
+    return valor && valor.trim() ? valor.trim() : '—'
+  }
+  return digitos.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+}
+
+/**
+ * Valida o CPF: campo OBRIGATÓRIO com 11 dígitos numéricos.
+ * Retorna a mensagem amigável ou null quando válido.
+ */
+export function validarCpf(valor?: string | null): string | null {
+  const digitos = normalizarCpf(valor)
+  if (!digitos) {
+    return 'CPF é obrigatório.'
+  }
+  if (digitos.length !== 11) {
+    return 'CPF inválido: informe os 11 dígitos do CPF (somente números; pontos e hífen são aceitos).'
+  }
+  return null
+}
+
+/**
+ * Verifica se o CPF já está cadastrado em outro profissional.
+ * Usado para bloquear duplicidade com mensagem amigável ANTES de atingir
+ * o índice UNIQUE do banco (o banco é a rede de segurança).
+ */
+export async function existeCpf(
+  cpf: string,
+  profissionalIdAtual?: string | null,
+): Promise<boolean> {
+  const digitos = normalizarCpf(cpf)
+  if (!digitos) return false
+
+  let query = db.from('profissionais').select('id').eq('cpf', digitos)
+  if (profissionalIdAtual) {
+    query = query.neq('id', profissionalIdAtual)
+  }
+
+  const { data, error } = await query
+  if (error) {
+    console.error('Erro ao verificar duplicidade de CPF:', error)
+    // Em caso de erro na verificação, deixa seguir: o índice UNIQUE do banco é a barreira final
+    return false
+  }
+
+  return (data || []).length > 0
+}
+
+/**
  * Verifica se o Código do Profissional no SAMA já existe em outro profissional
  * (case-insensitive, ignora espaços das bordas). Usado para bloquear duplicidade
  * com mensagem amigável ANTES de atingir a constraint UNIQUE do banco.
@@ -249,6 +310,8 @@ export interface SalvarProfissionalInput {
   data_nascimento?: string | null
   classe?: ClasseProfissional | string | null
   classificacao_concurso?: string | null
+  /** CPF do Profissional: OBRIGATÓRIO (11 dígitos) e ÚNICO entre os profissionais */
+  cpf?: string | null
   /** E-mail do Profissional: campo obrigatório; validado no formato e no domínio institucional */
   email_profissional?: string | null
   /** Período de Fixação: OBRIGATÓRIO — Manhã | Tarde | Integral | Noite */
@@ -304,6 +367,37 @@ export function calcularClasseProfissional(
   }
 
   return 'Novos na Rede'
+}
+
+/**
+ * Valida o CPF: obrigatório e com 11 dígitos; bloqueia duplicidade com mensagem
+ * amigável antes de atingir o índice UNIQUE do banco (rede de segurança).
+ * Em edição, o próprio registro não conflita consigo mesmo.
+ */
+export type ResultadoValidacaoCpf = {
+  erro: string | null
+  duplicado: boolean
+}
+
+/**
+ * Validação completa do CPF para a TELA: obrigatoriedade + formato + duplicidade
+ * (bloqueia antes de atingir o índice UNIQUE do banco). Em edição, o próprio
+ * registro não conflita consigo mesmo.
+ */
+export async function validarCpfCompleto(
+  valor?: string | null,
+  profissionalIdAtual?: string | null,
+): Promise<ResultadoValidacaoCpf> {
+  const erro = validarCpf(valor)
+  if (erro) return { erro, duplicado: false }
+
+  const existe = await existeCpf(valor || '', profissionalIdAtual)
+  return existe
+    ? {
+        erro: 'CPF já cadastrado: já existe outro profissional com este CPF. Cada CPF só pode pertencer a um profissional.',
+        duplicado: true,
+      }
+    : { erro: null, duplicado: false }
 }
 
 /**
@@ -528,6 +622,17 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     )
   }
 
+  // CPF do Profissional: OBRIGATÓRIO (11 dígitos) e ÚNICO entre os profissionais
+  const erroCpf = validarCpf(input.cpf)
+  if (erroCpf) throw new Error(erroCpf)
+  const cpfNormalizado = normalizarCpf(input.cpf)
+  const conflitoCpf = await existeCpf(cpfNormalizado, input.id || null)
+  if (conflitoCpf) {
+    throw new Error(
+      'CPF já cadastrado: já existe outro profissional com este CPF. Cada CPF só pode pertencer a um profissional.',
+    )
+  }
+
   // E-mail do Profissional: campo OPCIONAL. Quando preenchido, valida o formato.
   const erroEmail = validarEmailProfissional(input.email_profissional)
   if (erroEmail) {
@@ -602,6 +707,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
       .update({
         nome: input.nome.trim(),
         unidade_escolar_id: input.unidade_escolar_id,
+        cpf: cpfNormalizado,
         ativo: input.ativo !== undefined ? input.ativo : true,
         data_admissao: dataAdmissaoNormalizada,
         data_nascimento: dataNascimentoNormalizada,
@@ -632,6 +738,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
       .insert({
         nome: input.nome.trim(),
         unidade_escolar_id: input.unidade_escolar_id,
+        cpf: cpfNormalizado,
         ativo: input.ativo !== undefined ? input.ativo : true,
         data_admissao: dataAdmissaoNormalizada,
         data_nascimento: dataNascimentoNormalizada,
@@ -918,6 +1025,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         codigo: profissionalAnterior.codigo,
         nome: profissionalAnterior.nome,
         unidade_escolar_id: profissionalAnterior.unidade_escolar_id,
+        cpf: profissionalAnterior.cpf || null,
         ativo: profissionalAnterior.ativo,
         data_admissao: profissionalAnterior.data_admissao || null,
         data_nascimento: profissionalAnterior.data_nascimento || null,
@@ -953,6 +1061,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     codigo: profissionalSalvo.codigo,
     nome: profissionalSalvo.nome,
     unidade_escolar_id: profissionalSalvo.unidade_escolar_id,
+    cpf: profissionalSalvo.cpf || null,
     ativo: profissionalSalvo.ativo,
     data_admissao: profissionalSalvo.data_admissao || null,
     data_nascimento: profissionalSalvo.data_nascimento || null,
@@ -976,8 +1085,8 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     acao: isEdicao ? 'Edição' : 'Criação',
     registro_codigo: profissionalSalvo.codigo || null,
     descricao: isEdicao
-      ? `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) atualizado. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.${isEdicao && paresAntigosTexto !== paresNovosTexto ? ` Pares anteriores: ${paresAntigosTexto || 'nenhuma'}.` : ''}`
-      : `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) cadastrado com sucesso. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`,
+      ? `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) atualizado. CPF: "${formatarCpf(profissionalSalvo.cpf)}". Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.${isEdicao && paresAntigosTexto !== paresNovosTexto ? ` Pares anteriores: ${paresAntigosTexto || 'nenhuma'}.` : ''}`
+      : `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) cadastrado com sucesso. CPF: "${formatarCpf(profissionalSalvo.cpf)}". Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`,
     detalhes: {
       profissional_id: profissionalId,
       nome: profissionalSalvo.nome,
@@ -987,6 +1096,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
       data_nascimento: profissionalSalvo.data_nascimento,
       classe: profissionalSalvo.classe,
       classificacao_concurso: profissionalSalvo.classificacao_concurso,
+      cpf: profissionalSalvo.cpf || null,
       email_profissional: profissionalSalvo.email_profissional || null,
       periodo_fixacao: profissionalSalvo.periodo_fixacao || null,
       dias_afastado_sem_remuneracao: profissionalSalvo.dias_afastado_sem_remuneracao ?? null,
@@ -1217,11 +1327,12 @@ export async function deleteProfissional(id: string): Promise<void> {
     entidade: 'Profissionais',
     acao: 'Exclusão',
     registro_codigo: prof.codigo || null,
-    descricao: `Profissional "${prof.nome}" (${prof.codigo}) excluído do sistema. ${vinculosVaga.length} vaga(s) tiveram vínculos liberados (titular/ocupante) e retornaram ao status ABERTA.`,
+    descricao: `Profissional "${prof.nome}" (${prof.codigo}) excluído do sistema. CPF: "${formatarCpf(prof.cpf)}". ${vinculosVaga.length} vaga(s) tiveram vínculos liberados (titular/ocupante) e retornaram ao status ABERTA.`,
     detalhes: {
       profissional_id: id,
       nome: prof.nome,
       codigo: prof.codigo,
+      cpf: prof.cpf || null,
       vagas_liberadas: vinculosVaga.map((v) => ({
         vaga_id: v.vaga_id,
         vaga_codigo: v.vaga_codigo,

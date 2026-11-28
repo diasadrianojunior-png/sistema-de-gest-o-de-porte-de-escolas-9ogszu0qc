@@ -1,5 +1,5 @@
 import { Profissional } from '@/types/gestao-escolar'
-import { determinarTipoVinculoVaga } from '@/services/profissionais'
+import { determinarTipoVinculoVaga, formatarCpf } from '@/services/profissionais'
 
 /**
  * Exporta a listagem de profissionais para formato CSV/Excel compatível com caracteres UTF-8.
@@ -12,6 +12,7 @@ export function exportarProfissionaisExcel(
   const colunas = [
     'Identificador',
     'Nome do Profissional',
+    'CPF',
     'E-mail do Profissional',
     'Período de Fixação',
     'Número de dias afastado sem remuneração',
@@ -44,6 +45,7 @@ export function exportarProfissionaisExcel(
     return [
       p.codigo || '',
       `"${(p.nome || '').replace(/"/g, '""')}"`,
+      `"${p.cpf ? formatarCpf(p.cpf) : ''}"`,
       `"${(p.email_profissional || '').replace(/"/g, '""')}"`,
       `"${(p.periodo_fixacao || '').replace(/"/g, '""')}"`,
       `${p.dias_afastado_sem_remuneracao ?? ''}`,

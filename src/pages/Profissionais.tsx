@@ -76,6 +76,9 @@ import {
   rotuloStatusProfissional,
   normalizarCodigoSama,
   normalizarMatriculasAdmissoes,
+  formatarCpf,
+  normalizarCpf,
+  validarCpfCompleto,
   validarCodigoSama,
   existeCodigoSama,
   existeMatriculaProfissional,
@@ -170,7 +173,9 @@ export default function Profissionais() {
   const [openDialog, setOpenDialog] = useState(false)
   const [editingProfissional, setEditingProfissional] = useState<Profissional | null>(null)
   const [formNome, setFormNome] = useState('')
-  // E-mail do Profissional: campo opcional, posicionado logo abaixo do Nome do Profissional
+  // CPF do Profissional: OBRIGATÓRIO e ÚNICO — campo posicionado LOGO APÓS o Nome
+  const [formCpf, setFormCpf] = useState('')
+  // E-mail do Profissional: campo opcional, posicionado após o CPF
   const [formEmailProfissional, setFormEmailProfissional] = useState('')
   // Código do Profissional no SAMA: OBRIGATÓRIO e ÚNICO entre os profissionais
   const [formCodigoSama, setFormCodigoSama] = useState('')
@@ -326,6 +331,7 @@ export default function Profissionais() {
   const handleOpenCreate = () => {
     setEditingProfissional(null)
     setFormNome('')
+    setFormCpf('')
     setFormEmailProfissional('')
     setFormCodigoSama('')
     setFormPeriodoFixacao('')
@@ -351,6 +357,7 @@ export default function Profissionais() {
   const handleOpenEdit = async (prof: Profissional) => {
     setEditingProfissional(prof)
     setFormNome(prof.nome)
+    setFormCpf(prof.cpf || '')
     setFormEmailProfissional(prof.email_profissional || '')
     setFormCodigoSama(prof.codigo_sama || '')
     setFormPeriodoFixacao(prof.periodo_fixacao || '')
@@ -694,6 +701,7 @@ export default function Profissionais() {
       await salvarProfissional({
         id: editingProfissional?.id,
         nome: formNome.trim(),
+        cpf: normalizarCpf(formCpf),
         email_profissional: formEmailProfissional.trim() ? formEmailProfissional.trim() : null,
         unidade_escolar_id: formUnidadeId,
         ativo: formAtivo,
@@ -750,6 +758,19 @@ export default function Profissionais() {
       toast({
         title: 'Nome obrigatório',
         description: 'Informe o nome do profissional.',
+        variant: 'destructive',
+      })
+      return
+    }
+
+    // CPF do Profissional: OBRIGATÓRIO, com 11 dígitos e ÚNICO entre os profissionais
+    const resultadoCpf = await validarCpfCompleto(formCpf, editingProfissional?.id)
+    if (resultadoCpf.erro) {
+      toast({
+        title: resultadoCpf.duplicado
+          ? 'CPF já cadastrado para outro profissional'
+          : 'CPF obrigatório',
+        description: resultadoCpf.erro,
         variant: 'destructive',
       })
       return
@@ -1382,6 +1403,7 @@ export default function Profissionais() {
                   <tr className="bg-slate-100/60 border-b border-slate-200 text-slate-600 font-semibold">
                     <th className="py-3 px-4 w-28">Identificador</th>
                     <th className="py-3 px-4">Nome do Profissional</th>
+                    <th className="py-3 px-4 w-36">CPF</th>
                     <th className="py-3 px-4 w-52">E-mail do Profissional</th>
                     <th className="py-3 px-4 w-36">Código SAMA</th>
                     <th className="py-3 px-4 w-32">Período de Fixação</th>
@@ -1413,6 +1435,13 @@ export default function Profissionais() {
                             <UserCheck className="w-4 h-4 text-slate-400 shrink-0" />
                             <span>{p.nome}</span>
                           </div>
+                        </td>
+                        <td className="py-3 px-4 text-slate-700">
+                          {p.cpf ? (
+                            <span className="text-xs font-mono">{formatarCpf(p.cpf)}</span>
+                          ) : (
+                            <span className="text-slate-400 italic text-xs">—</span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-slate-700 max-w-[220px]">
                           {p.email_profissional ? (
@@ -1700,7 +1729,32 @@ export default function Profissionais() {
                 />
               </div>
 
-              {/* E-mail do Profissional — campo OPCIONAL, imediatamente abaixo do Nome do Profissional */}
+              {/* CPF do Profissional — OBRIGATÓRIO e ÚNICO, LOGO APÓS o Nome do Profissional */}
+              <div>
+                <Label htmlFor="cpf" className="text-xs font-semibold text-slate-700">
+                  CPF do Profissional <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  id="cpf"
+                  value={formCpf}
+                  onChange={(e) => setFormCpf(e.target.value)}
+                  onBlur={(e) => setFormCpf(formatarCpf(e.target.value))}
+                  placeholder="000.000.000-00"
+                  className="mt-1 bg-white"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={14}
+                  required
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Campo obrigatório e único: informe os 11 dígitos do CPF — a formatação é opcional,
+                  o sistema aceita 000.000.000-00 ou somente os dígitos. Salvar sem preencher, com
+                  CPF inválido ou já cadastrado para outro profissional é bloqueado com aviso
+                  amigável.
+                </p>
+              </div>
+
+              {/* E-mail do Profissional — campo OPCIONAL, imediatamente abaixo do CPF */}
               <div>
                 <Label
                   htmlFor="email_profissional"
@@ -2594,6 +2648,14 @@ export default function Profissionais() {
                 </div>
                 <div className="col-span-2">
                   <span className="text-slate-400 uppercase font-semibold text-[10px] block">
+                    CPF
+                  </span>
+                  <span className="font-mono font-semibold text-slate-800 text-sm">
+                    {viewingProfissional.cpf ? formatarCpf(viewingProfissional.cpf) : '—'}
+                  </span>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-slate-400 uppercase font-semibold text-[10px] block">
                     E-mail do Profissional
                   </span>
                   {viewingProfissional.email_profissional ? (
@@ -2934,8 +2996,17 @@ export default function Profissionais() {
                   (obrigatório).
                 </li>
                 <li>
+                  <strong>CPF do Profissional:</strong> Campo posicionado{' '}
+                  <strong>imediatamente após</strong> o Nome do Profissional, de preenchimento{' '}
+                  <strong>obrigatório</strong> e <strong>único</strong> entre os profissionais —
+                  salvar sem CPF, com CPF inválido (diferente de 11 dígitos) ou com CPF já
+                  pertencente a outro profissional é bloqueado com aviso amigável. O CPF aparece
+                  formatado (000.000.000-00) na listagem, no detalhe do profissional, na exportação
+                  e na Auditoria (valores antigos → novos).
+                </li>
+                <li>
                   <strong>E-mail do Profissional:</strong> Campo posicionado{' '}
-                  <strong>imediatamente abaixo</strong> do Nome do Profissional e de preenchimento{' '}
+                  <strong>imediatamente abaixo</strong> do CPF e de preenchimento{' '}
                   <strong>opcional</strong> — o cadastro pode ser salvo sem informá-lo. Quando
                   preenchido, o sistema valida o formato do e-mail (ex.:{' '}
                   <code>nome@dominio.com</code>) e bloqueia o salvamento com aviso amigável se
