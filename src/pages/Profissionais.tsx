@@ -88,6 +88,8 @@ import {
   uploadArquivoComprobatorio,
   removerArquivoComprobatorio,
 } from '@/services/profissionais-arquivos'
+import { validarPeriodoFixacao, validarDiasAfastadoSemRemuneracao } from '@/services/profissionais'
+import { PERIODOS_FIXACAO } from '@/types/gestao-escolar'
 import { buscarProfissionaisPorConteudoArquivos } from '@/services/profissionais-indice'
 import { supabase } from '@/lib/supabase/client'
 import { exportarProfissionaisExcel } from '@/services/profissionais-export'
@@ -170,6 +172,10 @@ export default function Profissionais() {
   const [formEmailProfissional, setFormEmailProfissional] = useState('')
   // Código do Profissional no SAMA: OBRIGATÓRIO e ÚNICO entre os profissionais
   const [formCodigoSama, setFormCodigoSama] = useState('')
+  // Período de Fixação: OBRIGATÓRIO — Manhã | Tarde | Integral | Noite
+  const [formPeriodoFixacao, setFormPeriodoFixacao] = useState<string>('')
+  // Número de dias afastado sem remuneração: OPCIONAL, numérico (vazio = sem valor)
+  const [formDiasAfastado, setFormDiasAfastado] = useState<string>('')
   // Matrícula(s): OBRIGATÓRIO, múltiplo (uma linha por matrícula, sem repetição)
   const [formMatriculas, setFormMatriculas] = useState<string[]>([''])
   // Status do Profissional: OBRIGATÓRIO — Fixado | PS | PSS
@@ -309,6 +315,8 @@ export default function Profissionais() {
     setFormNome('')
     setFormEmailProfissional('')
     setFormCodigoSama('')
+    setFormPeriodoFixacao('')
+    setFormDiasAfastado('')
     setFormMatriculas([''])
     setFormStatus('')
     setFormArquivosSalvos([])
@@ -333,6 +341,13 @@ export default function Profissionais() {
     setFormNome(prof.nome)
     setFormEmailProfissional(prof.email_profissional || '')
     setFormCodigoSama(prof.codigo_sama || '')
+    setFormPeriodoFixacao(prof.periodo_fixacao || '')
+    setFormDiasAfastado(
+      prof.dias_afastado_sem_remuneracao === null ||
+        prof.dias_afastado_sem_remuneracao === undefined
+        ? ''
+        : String(prof.dias_afastado_sem_remuneracao),
+    )
     setFormMatriculas(prof.matriculas && prof.matriculas.length > 0 ? [...prof.matriculas] : [''])
     setFormStatus(prof.status_profissional || '')
     setFormArquivosSalvos(prof.arquivos_comprobatorios || [])
@@ -653,6 +668,10 @@ export default function Profissionais() {
         classificacao_concurso: formClassificacaoConcurso,
         vagas: vinculosFinal,
         especialidades: formEspecialidades,
+        // Período de Fixação / Dias Afastado: atributos novos (validação reexecutada
+        // aqui para converter o texto do campo em número; erros já bloquearam antes)
+        periodo_fixacao: formPeriodoFixacao.trim(),
+        dias_afastado_sem_remuneracao: validarDiasAfastadoSemRemuneracao(formDiasAfastado).valor,
         // Código SAMA / Matrícula(s) / Status / Arquivos Comprobatórios: os 4 novos atributos
         codigo_sama: normalizarCodigoSama(formCodigoSama),
         matriculas: normalizarMatriculas(formMatriculas),
@@ -705,6 +724,28 @@ export default function Profissionais() {
       toast({
         title: 'E-mail do Profissional inválido',
         description: erroEmail,
+        variant: 'destructive',
+      })
+      return
+    }
+
+    // Período de Fixação: OBRIGATÓRIO (Manhã | Tarde | Integral | Noite)
+    const erroPeriodoFixacao = validarPeriodoFixacao(formPeriodoFixacao)
+    if (erroPeriodoFixacao) {
+      toast({
+        title: 'Período de Fixação obrigatório',
+        description: erroPeriodoFixacao,
+        variant: 'destructive',
+      })
+      return
+    }
+
+    // Número de dias afastado sem remuneração: OPCIONAL, numérico, não negativo
+    const resultadoDiasAfastado = validarDiasAfastadoSemRemuneracao(formDiasAfastado)
+    if (resultadoDiasAfastado.erro) {
+      toast({
+        title: 'Número de dias afastado sem remuneração inválido',
+        description: resultadoDiasAfastado.erro,
         variant: 'destructive',
       })
       return
@@ -1312,6 +1353,8 @@ export default function Profissionais() {
                     <th className="py-3 px-4">Nome do Profissional</th>
                     <th className="py-3 px-4 w-52">E-mail do Profissional</th>
                     <th className="py-3 px-4 w-36">Código SAMA</th>
+                    <th className="py-3 px-4 w-32">Período de Fixação</th>
+                    <th className="py-3 px-4 w-32">Dias Afastado sem Remuneração</th>
                     <th className="py-3 px-4 w-40">Matrícula(s)</th>
                     <th className="py-3 px-4 w-36">Classe</th>
                     <th className="py-3 px-4 w-44">Classificação no Concurso</th>
@@ -1361,6 +1404,28 @@ export default function Profissionais() {
                             </span>
                           ) : (
                             <span className="text-slate-400 italic text-xs">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700">
+                          {p.periodo_fixacao ? (
+                            <Badge
+                              variant="outline"
+                              className="bg-indigo-50 text-indigo-800 border-indigo-300 font-semibold text-xs"
+                            >
+                              {p.periodo_fixacao}
+                            </Badge>
+                          ) : (
+                            <span className="text-slate-400 italic text-xs">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700">
+                          {p.dias_afastado_sem_remuneracao === null ||
+                          p.dias_afastado_sem_remuneracao === undefined ? (
+                            <span className="text-slate-400 italic text-xs">—</span>
+                          ) : (
+                            <span className="text-xs font-medium">
+                              {String(p.dias_afastado_sem_remuneracao).replace('.', ',')}
+                            </span>
                           )}
                         </td>
                         <td className="py-3 px-4">
@@ -1631,6 +1696,57 @@ export default function Profissionais() {
                 <p className="text-[11px] text-slate-500 mt-1">
                   Campo obrigatório e único: o salvamento é bloqueado se o código já pertencer a
                   outro profissional.
+                </p>
+              </div>
+
+              {/* Período de Fixação — OBRIGATÓRIO (Manhã | Tarde | Integral | Noite),
+                  posicionado logo após o bloco E-mail/Código SAMA */}
+              <div>
+                <Label htmlFor="periodo_fixacao" className="text-xs font-semibold text-slate-700">
+                  Período de Fixação <span className="text-rose-500">*</span>
+                </Label>
+                <select
+                  id="periodo_fixacao"
+                  value={formPeriodoFixacao}
+                  onChange={(e) => setFormPeriodoFixacao(e.target.value)}
+                  className="mt-1 flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  required
+                >
+                  <option value="">Selecione o período de fixação</option>
+                  {PERIODOS_FIXACAO.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Campo obrigatório: selecione entre Manhã, Tarde, Integral ou Noite.
+                </p>
+              </div>
+
+              {/* Número de dias afastado sem remuneração — OPCIONAL, numérico */}
+              <div>
+                <Label
+                  htmlFor="dias_afastado_sem_remuneracao"
+                  className="text-xs font-semibold text-slate-700"
+                >
+                  Número de dias afastado sem remuneração{' '}
+                  <span className="text-slate-400 font-normal">(opcional)</span>
+                </Label>
+                <Input
+                  id="dias_afastado_sem_remuneracao"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="0.5"
+                  value={formDiasAfastado}
+                  onChange={(e) => setFormDiasAfastado(e.target.value)}
+                  placeholder="Ex.: 10 ou 10,5"
+                  className="mt-1 bg-white"
+                  autoComplete="off"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Campo opcional. Informe um número não negativo (vazio = sem valor).
                 </p>
               </div>
 
@@ -2445,6 +2561,32 @@ export default function Profissionais() {
                   </span>
                   <span className="font-mono font-semibold text-slate-800 text-sm">
                     {viewingProfissional.codigo_sama || '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 uppercase font-semibold text-[10px] block">
+                    Período de Fixação
+                  </span>
+                  {viewingProfissional.periodo_fixacao ? (
+                    <Badge
+                      variant="outline"
+                      className="bg-indigo-50 text-indigo-800 border-indigo-300 font-semibold text-xs mt-1"
+                    >
+                      {viewingProfissional.periodo_fixacao}
+                    </Badge>
+                  ) : (
+                    <span className="text-slate-400 italic text-xs mt-1">Não informado</span>
+                  )}
+                </div>
+                <div>
+                  <span className="text-slate-400 uppercase font-semibold text-[10px] block">
+                    Dias Afastado sem Remuneração
+                  </span>
+                  <span className="font-medium text-slate-800 text-sm">
+                    {viewingProfissional.dias_afastado_sem_remuneracao === null ||
+                    viewingProfissional.dias_afastado_sem_remuneracao === undefined
+                      ? 'Sem valor'
+                      : String(viewingProfissional.dias_afastado_sem_remuneracao).replace('.', ',')}
                   </span>
                 </div>
                 <div>
