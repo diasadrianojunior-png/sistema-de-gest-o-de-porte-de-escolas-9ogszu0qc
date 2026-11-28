@@ -29,6 +29,7 @@ import {
   Sparkles,
   LifeBuoy,
   ListChecks,
+  Link2,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -120,6 +121,7 @@ export default function Layout() {
   const isAuditoriaActive =
     location.pathname === '/administracao/auditoria' || location.pathname === '/auditoria'
   const isLimpezaBancoActive = location.pathname === '/administracao/limpeza-banco'
+  const isVinculoActive = location.pathname === '/administracao/vinculo-usuario-unidade'
   const isAdministracaoActive =
     location.pathname.startsWith('/administracao') || isAuditoriaActive || isLimpezaBancoActive
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
@@ -143,6 +145,7 @@ export default function Layout() {
   const canViewContasEmail = canView('contas_email')
   const canViewAuditoria = canView('auditoria')
   const canViewLimpezaBanco = canView('limpeza_banco')
+  const canViewVinculo = canView('vinculo_usuario_unidade')
   const canViewCentralAjuda = canView('central_ajuda')
 
   // Seções agrupadas têm visibilidade se pelo menos um submenu puder ser visto
@@ -157,7 +160,11 @@ export default function Layout() {
   const showCadastrosApoio =
     canViewCargos || canViewFuncoes || canViewEtapas || canViewAnosSeries || canViewEspecializacoes
   const showAdministracao =
-    canViewUsuarios || canViewContasEmail || canViewAuditoria || canViewLimpezaBanco
+    canViewUsuarios ||
+    canViewContasEmail ||
+    canViewAuditoria ||
+    canViewLimpezaBanco ||
+    canViewVinculo
 
   // Conteúdo unificado da barra lateral (Sidebar)
   const renderSidebarContent = (isMobile = false) => {
@@ -978,6 +985,23 @@ export default function Layout() {
                               <span>Limpeza do Banco</span>
                             </NavLink>
                           )}
+
+                          {canViewVinculo && (
+                            <NavLink
+                              to="/administracao/vinculo-usuario-unidade"
+                              onClick={() => setAdministracaoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isVinculoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Link2
+                                className={`w-4 h-4 shrink-0 ${isVinculoActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Vincula Usuário a Unidade Escolar</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -1080,6 +1104,24 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isLimpezaBancoActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Rotina de Limpeza do Banco</span>
+                            </NavLink>
+                          )}
+
+                          {canViewVinculo && (
+                            <NavLink
+                              to="/administracao/vinculo-usuario-unidade"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Vincula Usuário a Unidade Escolar"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isVinculoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Link2
+                                className={`w-3.5 h-3.5 shrink-0 ${isVinculoActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Vincula Usuário a Unidade</span>
                             </NavLink>
                           )}
                         </div>

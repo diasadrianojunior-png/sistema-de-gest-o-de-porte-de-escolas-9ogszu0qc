@@ -125,6 +125,8 @@ export interface FiltrosVagasListagem {
   anoLetivo?: number | null
   unidadeId?: string | null
   unidadeEscolarId?: string | null
+  /** Restrição de unidades (vínculo usuário–unidade): IDs permitidos. Ausente/null = sem restrição. */
+  unidadesEscolaresIds?: string[] | null
   somenteExcedentes?: boolean
   vagaExcedente?: boolean | string | null
   busca?: string | null
@@ -370,6 +372,11 @@ export async function listarVagasFiltradas(filtros: FiltrosVagasListagem): Promi
   if (filtros.anoLetivo) query = query.eq('ano_letivo', filtros.anoLetivo)
   const uid = filtros.unidadeEscolarId || filtros.unidadeId
   if (uid && isUuidValido(uid)) query = query.eq('unidade_escolar_id', uid)
+  else if (filtros.unidadesEscolaresIds && filtros.unidadesEscolaresIds.length > 0) {
+    query = query.in('unidade_escolar_id', filtros.unidadesEscolaresIds)
+  } else if (filtros.unidadesEscolaresIds && filtros.unidadesEscolaresIds.length === 0) {
+    return []
+  }
   if (
     filtros.somenteExcedentes ||
     filtros.vagaExcedente === true ||

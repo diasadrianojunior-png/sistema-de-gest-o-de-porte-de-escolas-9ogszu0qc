@@ -303,6 +303,7 @@ export type EntidadeAuditoria =
   | 'Permissões'
   | 'Autenticação'
   | 'Especializações'
+  | 'Vincula Usuário a Unidade Escolar'
   | 'Central de Ajuda'
 
 export type SistemaMenuKey =
@@ -323,6 +324,7 @@ export type SistemaMenuKey =
   | 'contas_email'
   | 'auditoria'
   | 'limpeza_banco'
+  | 'vinculo_usuario_unidade'
   | 'central_ajuda'
 
 export interface NivelPorte {

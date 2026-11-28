@@ -742,6 +742,45 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'vinculo_usuario_unidade',
+    titulo: 'Vincula Usuário a Unidade Escolar',
+    categoria: 'Administração do Sistema',
+    path: '/administracao/vinculo-usuario-unidade',
+    resumo: 'Define quais Unidades Escolares cada Operador pode visualizar no sistema.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Vincular usuários (somente do perfil Operador) a uma ou mais Unidades Escolares, restringindo os dados que eles enxergam nos módulos do sistema.',
+        ],
+      },
+      {
+        titulo: 'Atributos do registro',
+        itens: [
+          'Identificador gerado automaticamente pelo sistema (prefixo VUU), no padrão VUU-0001, VUU-0002, ... — não é digitado nem editável.',
+          'Usuário: apenas usuários com perfil Operador e estado Ativo podem ser vinculados.',
+          'Unidades Escolares: uma ou mais unidades — pelo menos uma é obrigatória para salvar.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'Salva-se o conjunto completo de unidades do operador: ao editar, as unidades marcadas substituem as anteriores (as desmarcadas deixam de ser vinculadas).',
+          'Operador vinculado a unidades enxerga APENAS os dados (Turmas, Vagas e Profissionais) das Unidades Escolares vinculadas.',
+          'Operador SEM nenhum vínculo continua vendo tudo, e o Administrador sempre vê tudo — comportamento mantido do sistema.',
+          'Excluir o vínculo de um usuário faz com que ele volte a enxergar os dados de todas as unidades.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Módulo do grupo Administração — acesso controlado pela matriz de permissões (Pode Ver / Pode Editar).',
+          'Inclusão, edição e exclusão de vínculos são registradas na Auditoria, com a relação de unidades antes → depois.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'central_ajuda',
     titulo: 'Central de Ajuda',
     categoria: 'Central de Ajuda',

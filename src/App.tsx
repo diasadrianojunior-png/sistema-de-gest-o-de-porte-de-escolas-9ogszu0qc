@@ -23,6 +23,7 @@ import Administracao from './pages/Administracao'
 import ContasEmail from './pages/ContasEmail'
 import Auditoria from './pages/Auditoria'
 import LimpezaBancoPage from './pages/LimpezaBanco'
+import VinculaUsuarioUnidade from './pages/VinculaUsuarioUnidade'
 import CentralAjuda from './pages/CentralAjuda'
 import { RouteGuard } from './components/RouteGuard'
 import NotFound from './pages/NotFound'
@@ -208,6 +209,14 @@ const App = () => (
               element={
                 <RouteGuard menuKey="limpeza_banco">
                   <LimpezaBancoPage />
+                </RouteGuard>
+              }
+            />
+            <Route
+              path="/administracao/vinculo-usuario-unidade"
+              element={
+                <RouteGuard menuKey="vinculo_usuario_unidade">
+                  <VinculaUsuarioUnidade />
                 </RouteGuard>
               }
             />

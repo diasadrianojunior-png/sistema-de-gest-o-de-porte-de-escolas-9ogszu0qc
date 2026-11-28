@@ -51,6 +51,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { getTurmas, createTurma, updateTurma, deleteTurma } from '@/services/turmas'
 import { getEtapas, createEtapa, getAnosSeries, createAnoSerie } from '@/services/apoio'
 import { getUnidadesEscolares } from '@/services/unidades-escolares'
+import { getUnidadesPermitidasUsuarioLogado } from '@/services/usuario-unidade'
 import { Turma, Etapa, AnoSerie, UnidadeEscolar } from '@/types/gestao-escolar'
 import { ANOS_LETIVOS } from './Etapas'
 
@@ -101,16 +102,28 @@ export default function Turmas() {
   const carregarDados = async () => {
     try {
       setLoading(true)
+      const permitidas = await getUnidadesPermitidasUsuarioLogado()
+      const unidadesRestritas = permitidas.unidadesIds
       const [turmasData, etapasData, anosSeriesData, unidadesData] = await Promise.all([
         getTurmas(),
         getEtapas(),
         getAnosSeries(),
         getUnidadesEscolares(),
       ])
-      setTurmas(turmasData)
+      // Regra de vínculo usuário–unidade: Operador com vínculos vê apenas as
+      // turmas das suas unidades; admin e operador sem vínculo veem tudo.
+      setTurmas(
+        unidadesRestritas
+          ? turmasData.filter((t) => unidadesRestritas.includes(t.unidade_escolar_id))
+          : turmasData,
+      )
       setEtapas(etapasData)
       setAnosSeries(anosSeriesData)
-      setUnidades(unidadesData)
+      setUnidades(
+        unidadesRestritas
+          ? unidadesData.filter((u) => unidadesRestritas.includes(u.id))
+          : unidadesData,
+      )
     } catch (err: any) {
       toast({
         title: 'Erro ao carregar dados',
