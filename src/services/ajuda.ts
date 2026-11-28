@@ -635,6 +635,56 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'distribuicao',
+    titulo: 'Distribuição',
+    categoria: 'Cadastros Mestres',
+    path: '/cadastros-mestres/distribuicao',
+    resumo:
+      'Distribuição de Profissionais por Vaga e Ano Letivo (identificador DIS-XXXX automático), com regra de compatibilidade por Modalidade da vaga.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Distribuir Profissionais para as Vagas do Cadastro de Vagas, por Ano Letivo.',
+          'Cada Vaga recebe uma única Distribuição em cada Ano Letivo (chave: Ano Letivo + Vaga).',
+        ],
+      },
+      {
+        titulo: 'Atributos',
+        itens: [
+          'Identificador do registro: gerado automaticamente pelo sistema na gravação (padrão DIS-0001, DIS-0002, ...), não é digitado nem editável.',
+          'Ano Letivo: obrigatório, selecionado no combobox padrão do sistema (o mesmo padrão das demais telas).',
+          'Vaga: obrigatória, vinculada ao módulo Cadastro de Vagas — o seletor lista apenas as vagas do Ano Letivo selecionado (e das unidades permitidas ao operador).',
+          'Profissional: obrigatório, vinculado ao módulo Profissionais — o seletor lista apenas profissionais ativos.',
+        ],
+      },
+      {
+        titulo: 'Regra de compatibilidade (Modalidade)',
+        itens: [
+          'Vaga com Modalidade "Itinerante": aceita qualquer Profissional.',
+          'Vaga com Modalidade "Fixo": aceita apenas o Profissional vinculado à Unidade Escolar à qual a vaga está vinculada (vínculo profissional ↔ unidade do módulo Profissionais).',
+          'Salvar uma combinação incompatível é bloqueado com mensagem amigável na tela, antes de gravar.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'O seletor de Vagas depende do Ano Letivo: ao mudar o ano, a vaga selecionada é limpa e a lista se atualiza (dependências dinâmicas entre cadastros).',
+          'O mesmo par Ano Letivo + Vaga não pode ser cadastrado em duplicidade: a tentativa é bloqueada com mensagem amigável na tela.',
+          'Restrição por vínculo (módulo Vincula Usuário a Unidade Escolar): operador com vínculo vê e gerencia apenas registros das suas unidades; salvar para vaga de unidade fora do vínculo é bloqueado. Administrador e operador sem vínculo veem tudo.',
+          'Exclusão sempre com confirmação ao operador; a listagem é atualizada após excluir.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta.',
+          'Inclusões, alterações e exclusões são registradas na Auditoria, com os valores anteriores e novos (Ano Letivo, Vaga e Profissional) e quem/quando.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'usuarios',
     titulo: 'Usuários',
     categoria: 'Administração do Sistema',

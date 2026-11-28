@@ -346,6 +346,10 @@ export default function Auditoria() {
                     Cargos e Funções (CARE) [Legado]
                   </SelectItem>
                   <SelectItem value="Níveis de Porte">Níveis de Porte [Legado]</SelectItem>
+                  <SelectItem value="Excedentes da Distribuição">
+                    Excedentes da Distribuição
+                  </SelectItem>
+                  <SelectItem value="Distribuição">Distribuição</SelectItem>
                   <SelectItem value="Usuários">Usuários</SelectItem>
                   <SelectItem value="Contas de E-mail">Contas de E-mail</SelectItem>
                   <SelectItem value="Permissões">Permissões de Acesso</SelectItem>
