@@ -8,6 +8,7 @@ import {
   Especializacao,
   PeriodoFixacao,
   PERIODOS_FIXACAO,
+  ProfissionalMatriculaAdmissao,
 } from '@/types/gestao-escolar'
 import { registrarAuditoria } from './auditoria'
 import {
@@ -107,6 +108,55 @@ export function normalizarMatriculas(valor?: string[] | null): string[] {
 }
 
 /**
+ * Normaliza a lista de pares Matrícula + Data de Admissão: trim da matrícula,
+ * remove linhas sem matrícula e mantém apenas a primeira ocorrência de cada
+ * matrícula (repetidas são descartadas).
+ */
+export function normalizarMatriculasAdmissoes(
+  valor?: ProfissionalMatriculaAdmissao[] | null,
+): ProfissionalMatriculaAdmissao[] {
+  const lista = valor || []
+  const vistas = new Set<string>()
+  const resultado: ProfissionalMatriculaAdmissao[] = []
+  for (const item of lista) {
+    const matricula = (item?.matricula || '').trim()
+    if (!matricula) continue
+    const chave = matricula.toLowerCase()
+    if (vistas.has(chave)) continue
+    vistas.add(chave)
+    resultado.push({
+      matricula,
+      data_admissao: (item?.data_admissao || '').trim() || null,
+    })
+  }
+  return resultado
+}
+
+/**
+ * Valida os pares Matrícula + Data de Admissão:
+ * - ao menos um par (matrícula obrigatória);
+ * - sem matrícula repetida;
+ * - toda matrícula informada precisa ter a sua Data de Admissão.
+ * Retorna a mensagem amigável ou null quando válido.
+ */
+export function validarMatriculasAdmissoes(
+  valor?: ProfissionalMatriculaAdmissao[] | null,
+): string | null {
+  const lista = normalizarMatriculasAdmissoes(valor)
+  if (lista.length === 0) {
+    return 'Informe ao menos uma Matrícula para o profissional.'
+  }
+  const informadas = (valor || []).filter((p) => (p?.matricula || '').trim())
+  const datasFaltando = informadas.filter((p) => !(p?.data_admissao || '').trim()).length
+  if (datasFaltando > 0) {
+    return datasFaltando === 1
+      ? 'Data de Admissão obrigatória: cada matrícula informada precisa ter a sua própria Data de Admissão.'
+      : `Data de Admissão obrigatória: ${datasFaltando} matrículas estão sem a sua Data de Admissão.`
+  }
+  return null
+}
+
+/**
  * Valida as Matrículas: campo OBRIGATÓRIO (ao menos uma), sem repetição.
  * Retorna a mensagem amigável ou null quando válido.
  */
@@ -202,12 +252,14 @@ export interface SalvarProfissionalInput {
   email_profissional?: string | null
   /** Período de Fixação: OBRIGATÓRIO — Manhã | Tarde | Integral | Noite */
   periodo_fixacao?: string | null
-  /** Número de dias afastado sem remuneração: OPCIONAL, numérico, não negativo (nulo = sem valor) */
+  /** Número de dias afastado sem remuneração: OPCIONAL, número INTEIRO não negativo (nulo = sem valor) */
   dias_afastado_sem_remuneracao?: number | null
   /** Código do Profissional no SAMA: OBRIGATÓRIO e ÚNICO entre os profissionais */
   codigo_sama?: string
   /** Matrícula(s): OBRIGATÓRIO (ao menos uma), múltiplo, sem repetição */
   matriculas?: string[]
+  /** Pares Matrícula + Data de Admissão: cada matrícula com a sua própria data (opcional no input; sincronizada com matriculas) */
+  matriculas_admissoes?: ProfissionalMatriculaAdmissao[]
   /** Status do Profissional: OBRIGATÓRIO — Fixado | PS | PSS */
   status_profissional?: string
   /** Arquivo(s) Comprobatório(s) de Especialidade(s): metadados dos anexos no Storage */
@@ -297,8 +349,9 @@ export function validarPeriodoFixacao(valor?: string | null): string | null {
 }
 
 /**
- * Normaliza o "Número de dias afastado sem remuneração": campo OPCIONAL, numérico,
- * não negativo. Vazio/nulo => null (sem valor). Rejeita valores inválidos com mensagem.
+ * Normaliza o "Número de dias afastado sem remuneração": campo OPCIONAL, número
+ * INTEIRO não negativo. Vazio/nulo => null (sem valor). Decimais (2.5, "2,5") são
+ * REJEITADOS com mensagem amigável.
  * Retorna { valor, erro }.
  */
 export function validarDiasAfastadoSemRemuneracao(valor?: string | number | null): {
@@ -308,11 +361,24 @@ export function validarDiasAfastadoSemRemuneracao(valor?: string | number | null
   if (valor === null || valor === undefined || (typeof valor === 'string' && !valor.trim())) {
     return { valor: null, erro: null }
   }
-  const num = typeof valor === 'number' ? valor : Number(String(valor).replace(',', '.'))
+  // Bloqueia decimais escritos com ponto ou vírgula (ex.: "2.5", "2,5")
+  if (typeof valor === 'string' && /[.,]/.test(valor.trim())) {
+    return {
+      valor: null,
+      erro: 'Número de dias afastado sem remuneração deve ser um número inteiro: não use ponto ou vírgula (ex.: 3, e não 2,5).',
+    }
+  }
+  const num = typeof valor === 'number' ? valor : Number(String(valor).trim())
   if (!Number.isFinite(num)) {
     return {
       valor: null,
-      erro: 'Número de dias afastado sem remuneração inválido: informe um número (ex.: 10 ou 10,5).',
+      erro: 'Número de dias afastado sem remuneração inválido: informe um número inteiro (ex.: 10).',
+    }
+  }
+  if (!Number.isInteger(num)) {
+    return {
+      valor: null,
+      erro: 'Número de dias afastado sem remuneração deve ser um número inteiro: não use casas decimais (ex.: 3, e não 2,5).',
     }
   }
   if (num < 0) {
@@ -321,8 +387,7 @@ export function validarDiasAfastadoSemRemuneracao(valor?: string | number | null
       erro: 'Número de dias afastado sem remuneração não pode ser negativo.',
     }
   }
-  // Arredonda para 1 casa decimal (meio dia de afastamento é permitido)
-  return { valor: Math.round(num * 10) / 10, erro: null }
+  return { valor: num, erro: null }
 }
 
 /**
@@ -426,10 +491,11 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     profissionalAnterior = await getProfissionalPorId(input.id)
   }
 
-  // Regra automática de classificação da rede pela data de admissão
-  const classeCalculada = calcularClasseProfissional(input.data_admissao)
-  const dataAdmissaoNormalizada = input.data_admissao ? input.data_admissao.trim() : null
   const dataNascimentoNormalizada = input.data_nascimento ? input.data_nascimento.trim() : null
+  // Regra automática de classificação da rede e data de admissão efetiva são derivadas
+  // dos pares Matrícula + Data de Admissão (declarados mais abaixo, após a validação)
+  let classeCalculada: ClasseProfissional = 'Antigos na Rede'
+  let dataAdmissaoNormalizada: string | null = null
 
   // Validação de negócio: Classificação no Concurso é obrigatória quando a classe for "Novos na Rede"
   // e opcional quando for "Antigos na Rede".
@@ -457,7 +523,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
   if (erroPeriodoFixacao) throw new Error(erroPeriodoFixacao)
   const periodoFixacaoNormalizado = (input.periodo_fixacao || '').trim()
 
-  // Número de dias afastado sem remuneração: OPCIONAL, numérico, não negativo
+  // Número de dias afastado sem remuneração: OPCIONAL, número INTEIRO não negativo
   const resultadoDiasAfastado = validarDiasAfastadoSemRemuneracao(
     input.dias_afastado_sem_remuneracao,
   )
@@ -476,10 +542,12 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     )
   }
 
-  // Matrícula(s): OBRIGATÓRIO (ao menos uma), múltiplo, sem repetição
-  const erroMatriculas = validarMatriculas(input.matriculas)
-  if (erroMatriculas) throw new Error(erroMatriculas)
-  const matriculasNormalizadas = normalizarMatriculas(input.matriculas)
+  // Pares Matrícula + Data de Admissão: ao menos uma matrícula, sem repetição e
+  // toda matrícula informada precisa da sua Data de Admissão
+  const erroMatriculasAdmissoes = validarMatriculasAdmissoes(input.matriculas_admissoes)
+  if (erroMatriculasAdmissoes) throw new Error(erroMatriculasAdmissoes)
+  const matriculasAdmissoesNormalizadas = normalizarMatriculasAdmissoes(input.matriculas_admissoes)
+  const matriculasNormalizadas = matriculasAdmissoesNormalizadas.map((p) => p.matricula)
   const conflitoMatricula = await existeMatriculaProfissional(
     matriculasNormalizadas,
     input.id || null,
@@ -489,6 +557,10 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
       `Matrícula já vinculada: a matrícula "${conflitoMatricula}" pertence a outro profissional. Cada matrícula só pode ser usada por um profissional.`,
     )
   }
+  // Regra automática de classificação da rede pela data de admissão da PRIMEIRA matrícula
+  const dataAdmissaoPrincipal = matriculasAdmissoesNormalizadas[0]?.data_admissao || null
+  classeCalculada = calcularClasseProfissional(dataAdmissaoPrincipal)
+  dataAdmissaoNormalizada = dataAdmissaoPrincipal
 
   // Status do Profissional: OBRIGATÓRIO (Fixado | PS | PSS)
   const erroStatus = validarStatusProfissional(input.status_profissional)
@@ -521,6 +593,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         dias_afastado_sem_remuneracao: resultadoDiasAfastado.valor,
         codigo_sama: codigoSamaNormalizado,
         matriculas: matriculasNormalizadas,
+        matriculas_admissoes: matriculasAdmissoesNormalizadas,
         status_profissional: input.status_profissional,
         arquivos_comprobatorios: input.arquivos_comprobatorios || [],
         updated_at: new Date().toISOString(),
@@ -550,6 +623,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         dias_afastado_sem_remuneracao: resultadoDiasAfastado.valor,
         codigo_sama: codigoSamaNormalizado,
         matriculas: matriculasNormalizadas,
+        matriculas_admissoes: matriculasAdmissoesNormalizadas,
         status_profissional: input.status_profissional,
         arquivos_comprobatorios: input.arquivos_comprobatorios || [],
       })
@@ -808,6 +882,17 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
   }
 
   // 3. Registrar auditoria com rastreabilidade completa de valores antigos e novos
+  const formatarParMatriculaData = (p: ProfissionalMatriculaAdmissao) =>
+    `${p.matricula} (admissão: ${p.data_admissao ? p.data_admissao.split('-').reverse().join('/') : 'sem data'})`
+
+  const matriculasAdmissoesAnteriores = normalizarMatriculasAdmissoes(
+    profissionalAnterior?.matriculas_admissoes ||
+      (profissionalAnterior?.matriculas || []).map((m) => ({ matricula: m })),
+  )
+  const matriculasAdmissoesNovas = matriculasAdmissoesNormalizadas
+  const paresAntigosTexto = matriculasAdmissoesAnteriores.map(formatarParMatriculaData).join('; ')
+  const paresNovosTexto = matriculasAdmissoesNovas.map(formatarParMatriculaData).join('; ')
+
   const valoresAntigos = profissionalAnterior
     ? {
         id: profissionalAnterior.id,
@@ -824,6 +909,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         dias_afastado_sem_remuneracao: profissionalAnterior.dias_afastado_sem_remuneracao ?? null,
         codigo_sama: profissionalAnterior.codigo_sama || null,
         matriculas: profissionalAnterior.matriculas || [],
+        matriculas_admissoes: matriculasAdmissoesAnteriores,
         status_profissional: profissionalAnterior.status_profissional || null,
         arquivos_comprobatorios: profissionalAnterior.arquivos_comprobatorios || [],
         vagas_vinculadas: (profissionalAnterior.vagas_vinculadas || []).map((v) => ({
@@ -858,6 +944,7 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     dias_afastado_sem_remuneracao: profissionalSalvo.dias_afastado_sem_remuneracao ?? null,
     codigo_sama: profissionalSalvo.codigo_sama || null,
     matriculas: profissionalSalvo.matriculas || [],
+    matriculas_admissoes: matriculasAdmissoesNovas,
     status_profissional: profissionalSalvo.status_profissional || null,
     arquivos_comprobatorios: profissionalSalvo.arquivos_comprobatorios || [],
     vagas_vinculadas: novosVinculos,
@@ -870,8 +957,8 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     acao: isEdicao ? 'Edição' : 'Criação',
     registro_codigo: profissionalSalvo.codigo || null,
     descricao: isEdicao
-      ? `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) atualizado. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrículas: ${profissionalSalvo.matriculas?.length ? profissionalSalvo.matriculas.join(', ') : 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`
-      : `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) cadastrado com sucesso. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrículas: ${profissionalSalvo.matriculas?.length ? profissionalSalvo.matriculas.join(', ') : 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`,
+      ? `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) atualizado. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.${isEdicao && paresAntigosTexto !== paresNovosTexto ? ` Pares anteriores: ${paresAntigosTexto || 'nenhuma'}.` : ''}`
+      : `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) cadastrado com sucesso. Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`,
     detalhes: {
       profissional_id: profissionalId,
       nome: profissionalSalvo.nome,
@@ -886,6 +973,8 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
       dias_afastado_sem_remuneracao: profissionalSalvo.dias_afastado_sem_remuneracao ?? null,
       codigo_sama: profissionalSalvo.codigo_sama || null,
       matriculas: profissionalSalvo.matriculas || [],
+      matriculas_admissoes: matriculasAdmissoesNovas,
+      matriculas_admissoes_anteriores: matriculasAdmissoesAnteriores,
       status_profissional: profissionalSalvo.status_profissional || null,
       arquivos_comprobatorios: profissionalSalvo.arquivos_comprobatorios || [],
       valores_antigos: valoresAntigos,

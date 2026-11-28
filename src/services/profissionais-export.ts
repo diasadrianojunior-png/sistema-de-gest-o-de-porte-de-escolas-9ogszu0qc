@@ -16,7 +16,7 @@ export function exportarProfissionaisExcel(
     'Período de Fixação',
     'Número de dias afastado sem remuneração',
     'Código do Profissional no SAMA',
-    'Matrícula(s)',
+    'Matrícula(s) e Data(s) de Admissão',
     'Status do Profissional',
     'Arquivo(s) Comprobatório(s) de Especialidade(s)',
     'Classe',
@@ -48,7 +48,14 @@ export function exportarProfissionaisExcel(
       `"${(p.periodo_fixacao || '').replace(/"/g, '""')}"`,
       `${p.dias_afastado_sem_remuneracao ?? ''}`,
       `"${(p.codigo_sama || '').replace(/"/g, '""')}"`,
-      `"${(p.matriculas || []).join(', ').replace(/"/g, '""')}"`,
+      `"${(p.matriculas_admissoes || [])
+        .map((par) =>
+          par.data_admissao
+            ? `${par.matricula} (admissão: ${par.data_admissao.split('-').reverse().join('/')})`
+            : par.matricula,
+        )
+        .join(', ')
+        .replace(/"/g, '""')}"`,
       `"${(p.status_profissional || '').replace(/"/g, '""')}"`,
       `"${`${(p.arquivos_comprobatorios || []).length} arquivo(s): ${(
         p.arquivos_comprobatorios || []

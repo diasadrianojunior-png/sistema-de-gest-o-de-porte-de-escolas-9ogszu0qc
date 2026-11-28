@@ -628,12 +628,14 @@ export interface Profissional {
   email_profissional?: string | null
   /** Período de Fixação: OBRIGATÓRIO — Manhã | Tarde | Integral | Noite */
   periodo_fixacao?: PeriodoFixacao | string | null
-  /** Número de dias afastado sem remuneração: OPCIONAL, numérico, não negativo (nulo = sem valor) */
+  /** Número de dias afastado sem remuneração: OPCIONAL, INTEIRO não negativo (nulo = sem valor) */
   dias_afastado_sem_remuneracao?: number | null
   /** Código do Profissional no SAMA: OBRIGATÓRIO e ÚNICO entre os profissionais */
   codigo_sama?: string
   /** Matrícula(s): OBRIGATÓRIO (ao menos uma), múltiplo, sem repetição */
   matriculas?: string[]
+  /** Par Matrícula + Data de Admissão: cada matrícula tem a sua própria data de admissão */
+  matriculas_admissoes?: ProfissionalMatriculaAdmissao[]
   /** Status do Profissional: OBRIGATÓRIO — Fixado | PS | PSS */
   status_profissional?: string
   /** Arquivo(s) Comprobatório(s) de Especialidade(s): metadados dos anexos no Storage */
@@ -645,6 +647,12 @@ export interface Profissional {
   vagas_vinculadas?: ProfissionalVaga[]
   especialidades?: ProfissionalEspecializacao[]
   inscricoes_ano?: ProfissionalInscricaoAno[]
+}
+
+/** Par Matrícula + Data de Admissão do profissional (data nula = sem valor) */
+export interface ProfissionalMatriculaAdmissao {
+  matricula: string
+  data_admissao?: string | null
 }
 
 /** Metadados de um arquivo comprobatório anexado ao profissional (Storage) */
