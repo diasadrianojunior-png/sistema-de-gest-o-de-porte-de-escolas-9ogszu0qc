@@ -24,6 +24,22 @@ import { School, LogIn, AlertCircle, Loader2, Mail, CheckCircle2, KeyRound } fro
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { supabase } from '@/lib/supabase/client'
 import { solicitarRedefinicaoSenha } from '@/services/recuperacao-senha'
+import { registrarAuditoria } from '@/services/auditoria'
+
+/** Tipos de link de e-mail que devem abrir o formulário "Cadastrar Nova Senha". */
+const TIPOS_LINK_DEFINIR_SENHA = ['recovery', 'invite']
+
+/** Detecta sincronamente, na montagem, se a URL atual é um link de e-mail (recovery/invite). */
+function urlEhLinkDefinirSenha(): boolean {
+  if (typeof window === 'undefined') return false
+  const search = new URLSearchParams(window.location.search || '')
+  const hash = new URLSearchParams((window.location.hash || '').replace(/^#/, ''))
+  const tipo = search.get('type') || hash.get('type') || ''
+  return (
+    TIPOS_LINK_DEFINIR_SENHA.includes(tipo) ||
+    Boolean(search.get('token_hash') || hash.get('token_hash') || search.get('code'))
+  )
+}
 
 export default function Login() {
   // Os campos iniciam vazios conforme solicitação do usuário
@@ -31,6 +47,11 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+
+  // Um link de e-mail (recovery/invite) deve SEMPRE abrir o modal de nova senha,
+  // mesmo quando o navegador já possui sessão salva. Detectado sincronamente na
+  // montagem para vencer a corrida com o redirecionamento automático ao /painel.
+  const [ehLinkDefinirSenha] = useState(() => urlEhLinkDefinirSenha())
 
   // Estado do modal "Esqueci minha senha"
   const [isForgotModalOpen, setIsForgotModalOpen] = useState(false)
@@ -263,11 +284,13 @@ export default function Login() {
   }, [])
 
   useEffect(() => {
-    // Só redireciona automaticamente para o painel se o modal de redefinição/criação de senha não estiver aberto
-    if (!loading && user && !isResetPasswordModalOpen) {
+    // Só redireciona automaticamente para o painel se o modal de redefinição/criação
+    // de senha não estiver aberto e a URL não for um link de recovery/invite —
+    // nesse caso o usuário precisa definir a senha antes de entrar no sistema.
+    if (!loading && user && !isResetPasswordModalOpen && !ehLinkDefinirSenha) {
       navigate('/painel', { replace: true })
     }
-  }, [user, loading, navigate, isResetPasswordModalOpen])
+  }, [user, loading, navigate, isResetPasswordModalOpen, ehLinkDefinirSenha])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -381,6 +404,9 @@ export default function Login() {
         password: newPassword,
       })
 
+      // Controla se a senha foi salva pelo contorno da Admin API (senha igual à anterior)
+      let usouContornoSenhaIgual = false
+
       if (updateErr) {
         // O GoTrue do Supabase bloqueia por padrão a reutilização da mesma senha
         // (erro same_password / "New password should be different from the old
@@ -391,6 +417,7 @@ export default function Login() {
           updateErr.status === 422 ||
           /different from the old password|same password|mesma senha/i.test(updateErr.message || '')
         if (erroSenhaIgual) {
+          usouContornoSenhaIgual = true
           const { error: fallbackErr } = await supabase.functions.invoke('reset-password-email', {
             body: { acao: 'atualizar_senha', nova_senha: newPassword },
           })
@@ -419,18 +446,29 @@ export default function Login() {
 
       setResetModalSuccess('Sua nova senha foi salva com sucesso!')
 
-      // Registrar auditoria de redefinição de senha concluída
+      // Registrar auditoria de redefinição de senha concluída.
+      // No caminho do contorno (senha igual à anterior, trocada pela Admin API)
+      // updateData vem sem user, então o usuário é resolvido pela sessão atual.
       try {
-        const userEmail = updateData.user?.email || ''
-        await supabase.from('auditoria').insert({
+        const {
+          data: { user: usuarioAtual },
+        } = await supabase.auth.getUser()
+        const userEmail = usuarioAtual?.email || updateData?.user?.email || ''
+        await registrarAuditoria({
           entidade: 'Autenticação',
           acao: 'Redefinição de Senha',
           registro_codigo: null,
           descricao: `Redefinição/criação de nova senha concluída com sucesso para o usuário ${userEmail}.`,
-          usuario_nome: updateData.user?.user_metadata?.full_name || 'Usuário',
+          usuario_id: usuarioAtual?.id || null,
+          usuario_nome:
+            usuarioAtual?.user_metadata?.full_name ||
+            usuarioAtual?.user_metadata?.name ||
+            userEmail ||
+            'Usuário',
           usuario_email: userEmail,
           detalhes: {
             email: userEmail,
+            senha_igual_anterior: usouContornoSenhaIgual,
             timestamp: new Date().toISOString(),
           },
         })
@@ -440,7 +478,10 @@ export default function Login() {
 
       setTimeout(() => {
         setIsResetPasswordModalOpen(false)
-        navigate('/painel')
+        // Limpa qualquer parâmetro remanescente do link de e-mail para que o
+        // redirecionamento automático volte a funcionar normalmente.
+        window.history.replaceState({}, document.title, window.location.pathname)
+        navigate('/painel', { replace: true })
       }, 1500)
     } catch (err: any) {
       setResetModalError(

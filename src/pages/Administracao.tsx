@@ -1081,6 +1081,11 @@ export default function Administracao() {
                   Após informar e confirmar a nova senha (mínimo de 6 caracteres), o acesso é
                   validado e o usuário pode entrar imediatamente.
                 </li>
+                <li>
+                  O sistema <strong>permite cadastrar como nova senha a própria senha atual</strong>{' '}
+                  (a alteração é processada de forma segura no servidor) e cada redefinição
+                  concluída é registrada na Auditoria como <em>"Redefinição de Senha"</em>.
+                </li>
               </ul>
             </div>
 

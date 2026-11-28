@@ -613,6 +613,8 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         titulo: 'Regras e dependências',
         itens: [
           'O convite/confirmação é enviado por e-mail; é possível reenviar a confirmação de cadastro.',
+          'O link do e-mail (ativação de conta ou "Esqueci minha senha") abre a tela "Cadastrar Nova Senha", onde o usuário define a senha com confirmação dupla (mínimo 6 caracteres) — inclusive repetindo a senha atual, se preferir.',
+          'Cada redefinição de senha concluída é registrada na Auditoria como "Redefinição de Senha", com autor e data/hora.',
           'A edição das permissões grava as linhas individualmente (upsert por usuário + menu) e registra as mudanças na Auditoria.',
         ],
       },
