@@ -395,7 +395,22 @@ export default function Login() {
             body: { acao: 'atualizar_senha', nova_senha: newPassword },
           })
           if (fallbackErr) {
-            throw fallbackErr
+            // FunctionsHttpError traz a resposta da função em `context`: extrai a
+            // mensagem amigável devolvida pela edge function (JSON { error }).
+            let mensagemFuncao = ''
+            try {
+              const ctx = (fallbackErr as any)?.context
+              if (ctx && typeof ctx.json === 'function') {
+                const payload = await ctx.json()
+                mensagemFuncao = payload?.error || ''
+              }
+            } catch (_e) {
+              // mantém a mensagem padrão
+            }
+            throw new Error(
+              mensagemFuncao ||
+                'Não foi possível salvar a nova senha. Solicite um novo link de redefinição.',
+            )
           }
         } else {
           throw updateErr

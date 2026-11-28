@@ -99,7 +99,7 @@ Deno.serve(async (req: Request) => {
     // A identificação do usuário vem SEMPRE da sessão (JWT do chamador),
     // nunca do corpo da requisição.
     if (body?.acao === 'atualizar_senha') {
-      return await atualizarSenhaUsuario(req, supabaseUrl, serviceRoleKey)
+      return await atualizarSenhaUsuario(req, body, supabaseUrl, serviceRoleKey)
     }
 
     const rawEmail = (body.email || '').trim().toLowerCase()

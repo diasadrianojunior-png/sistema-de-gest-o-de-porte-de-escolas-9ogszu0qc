@@ -15,6 +15,7 @@ import { corsHeaders } from '../_shared/cors.ts'
  */
 export async function atualizarSenhaUsuario(
   req: Request,
+  body: any,
   supabaseUrl: string,
   serviceRoleKey: string,
 ): Promise<Response> {
@@ -33,7 +34,10 @@ export async function atualizarSenhaUsuario(
       )
     }
 
-    const body = await req.json().catch(() => ({}))
+    // IMPORTANTE: o corpo JÁ foi lido no handler principal (index.ts) — em Deno o
+    // stream do Request só pode ser consumido uma vez, por isso ele é recebido
+    // já parseado aqui. Uma segunda leitura de req.json() falharia e a função
+    // responderia 400 ("senha deve ter no mínimo 6 caracteres") sem motivo real.
     const novaSenha = typeof body?.nova_senha === 'string' ? body.nova_senha : ''
 
     if (!novaSenha || novaSenha.length < 6) {
