@@ -75,11 +75,11 @@ import {
   STATUS_PROFISSIONAL,
   rotuloStatusProfissional,
   normalizarCodigoSama,
-  normalizarMatriculas,
+  normalizarMatriculasAdmissoes,
   validarCodigoSama,
   existeCodigoSama,
-  validarMatriculas,
   existeMatriculaProfissional,
+  validarMatriculasAdmissoes,
   validarStatusProfissional,
   ArquivoComprobatorio,
 } from '@/services/profissionais'
@@ -102,6 +102,7 @@ import {
 } from '@/components/InscricoesAnoProfissionalSection'
 import {
   Profissional,
+  ProfissionalMatriculaAdmissao,
   UnidadeEscolar,
   Cargo,
   Funcao,
@@ -176,8 +177,11 @@ export default function Profissionais() {
   const [formPeriodoFixacao, setFormPeriodoFixacao] = useState<string>('')
   // Número de dias afastado sem remuneração: OPCIONAL, numérico (vazio = sem valor)
   const [formDiasAfastado, setFormDiasAfastado] = useState<string>('')
-  // Matrícula(s): OBRIGATÓRIO, múltiplo (uma linha por matrícula, sem repetição)
-  const [formMatriculas, setFormMatriculas] = useState<string[]>([''])
+  // Pares Matrícula + Data de Admissão: OBRIGATÓRIO (ao menos um par, cada
+  // matrícula com a sua própria Data de Admissão, sem repetição de matrícula)
+  const [formMatriculasAdmissoes, setFormMatriculasAdmissoes] = useState<
+    ProfissionalMatriculaAdmissao[]
+  >([{ matricula: '', data_admissao: '' }])
   // Status do Profissional: OBRIGATÓRIO — Fixado | PS | PSS
   const [formStatus, setFormStatus] = useState<string>('')
   // Arquivo(s) Comprobatório(s) de Especialidade(s): anexos já salvos + novos a enviar
@@ -187,7 +191,6 @@ export default function Profissionais() {
   const [subindoArquivos, setSubindoArquivos] = useState(false)
   // Filtro por Status do Profissional na listagem
   const [filtroStatus, setFiltroStatus] = useState<string>('todos')
-  const [formDataAdmissao, setFormDataAdmissao] = useState('')
   const [formDataNascimento, setFormDataNascimento] = useState('')
   const [formClasse, setFormClasse] = useState<ClasseProfissional>('Antigos na Rede')
   const [formClassificacaoConcurso, setFormClassificacaoConcurso] = useState('')
@@ -302,11 +305,16 @@ export default function Profissionais() {
     setFormVinculos([])
   }
 
-  // Atualizar a classe automaticamente sempre que a Data de Admissão mudar
-  const handleDataAdmissaoChange = (novaData: string) => {
-    setFormDataAdmissao(novaData)
-    const classeDerivada = calcularClasseProfissional(novaData)
-    setFormClasse(classeDerivada)
+  // Data de Admissão por linha do card de pares (uma data por matrícula).
+  // A classe é derivada automaticamente a partir da PRIMEIRA matrícula informada
+  // (mesma regra do serviço, que grava data_admissao = data da 1ª matrícula).
+  const handleDataAdmissaoLinhaChange = (index: number, novaData: string) => {
+    setFormMatriculasAdmissoes((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, data_admissao: novaData } : item)),
+    )
+    if (index === 0) {
+      setFormClasse(calcularClasseProfissional(novaData))
+    }
   }
 
   // Abrir modal de criação
@@ -317,12 +325,11 @@ export default function Profissionais() {
     setFormCodigoSama('')
     setFormPeriodoFixacao('')
     setFormDiasAfastado('')
-    setFormMatriculas([''])
+    setFormMatriculasAdmissoes([{ matricula: '', data_admissao: '' }])
     setFormStatus('')
     setFormArquivosSalvos([])
     setFormNovosArquivos([])
     setArquivosRemovidos([])
-    setFormDataAdmissao('')
     setFormDataNascimento('')
     setFormClasse('Antigos na Rede')
     setFormClassificacaoConcurso('')
@@ -348,16 +355,32 @@ export default function Profissionais() {
         ? ''
         : String(prof.dias_afastado_sem_remuneracao),
     )
-    setFormMatriculas(prof.matriculas && prof.matriculas.length > 0 ? [...prof.matriculas] : [''])
+    // Carga para edição: popula os pares Matrícula + Data de Admissão salvos;
+    // fallback para profissionais antigos que só têm a lista de matrículas
+    if (prof.matriculas_admissoes && prof.matriculas_admissoes.length > 0) {
+      setFormMatriculasAdmissoes(
+        prof.matriculas_admissoes.map((p) => ({
+          matricula: p.matricula,
+          data_admissao: p.data_admissao || '',
+        })),
+      )
+    } else if (prof.matriculas && prof.matriculas.length > 0) {
+      setFormMatriculasAdmissoes(
+        prof.matriculas.map((m, idx) => ({
+          matricula: m,
+          data_admissao: idx === 0 ? prof.data_admissao || '' : '',
+        })),
+      )
+    } else {
+      setFormMatriculasAdmissoes([{ matricula: '', data_admissao: '' }])
+    }
     setFormStatus(prof.status_profissional || '')
     setFormArquivosSalvos(prof.arquivos_comprobatorios || [])
     setFormNovosArquivos([])
     setArquivosRemovidos([])
-    const dataAdm = prof.data_admissao || ''
-    setFormDataAdmissao(dataAdm)
     setFormDataNascimento(prof.data_nascimento || '')
     const classeDerivada =
-      (prof.classe as ClasseProfissional) || calcularClasseProfissional(dataAdm)
+      (prof.classe as ClasseProfissional) || calcularClasseProfissional(prof.data_admissao || '')
     setFormClasse(classeDerivada)
     setFormClassificacaoConcurso(prof.classificacao_concurso || '')
     setFormUnidadeId(prof.unidade_escolar_id)
@@ -523,19 +546,26 @@ export default function Profissionais() {
     )
   }
 
-  // ===== Código SAMA / Matrícula(s) / Status / Arquivos Comprobatórios =====
+  // ===== Código SAMA / Pares Matrícula + Admissão / Status / Arquivos =====
 
-  // Matrícula(s): altera, adiciona e remove linhas (mínimo de uma linha no formulário)
+  // Pares Matrícula + Data de Admissão: altera, adiciona e remove linhas
+  // (mínimo de uma linha no formulário)
   const handleAlterarMatricula = (index: number, valor: string) => {
-    setFormMatriculas((prev) => prev.map((m, idx) => (idx === index ? valor : m)))
+    setFormMatriculasAdmissoes((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, matricula: valor } : item)),
+    )
   }
 
   const handleAdicionarMatricula = () => {
-    setFormMatriculas((prev) => [...prev, ''])
+    setFormMatriculasAdmissoes((prev) => [...prev, { matricula: '', data_admissao: '' }])
   }
 
   const handleRemoverMatricula = (index: number) => {
-    setFormMatriculas((prev) => (prev.length <= 1 ? [''] : prev.filter((_, idx) => idx !== index)))
+    setFormMatriculasAdmissoes((prev) =>
+      prev.length <= 1
+        ? [{ matricula: '', data_admissao: '' }]
+        : prev.filter((_, idx) => idx !== index),
+    )
   }
 
   // Arquivo(s) Comprobatório(s): valida tipo/tamanho e adiciona à lista de novos anexos
@@ -662,7 +692,9 @@ export default function Profissionais() {
         email_profissional: formEmailProfissional.trim() ? formEmailProfissional.trim() : null,
         unidade_escolar_id: formUnidadeId,
         ativo: formAtivo,
-        data_admissao: formDataAdmissao,
+        // data_admissao gravada pelo serviço = data da PRIMEIRA matrícula (1º par)
+        data_admissao:
+          normalizarMatriculasAdmissoes(formMatriculasAdmissoes)[0]?.data_admissao || null,
         data_nascimento: formDataNascimento,
         classe: formClasse,
         classificacao_concurso: formClassificacaoConcurso,
@@ -672,9 +704,9 @@ export default function Profissionais() {
         // aqui para converter o texto do campo em número; erros já bloquearam antes)
         periodo_fixacao: formPeriodoFixacao.trim(),
         dias_afastado_sem_remuneracao: validarDiasAfastadoSemRemuneracao(formDiasAfastado).valor,
-        // Código SAMA / Matrícula(s) / Status / Arquivos Comprobatórios: os 4 novos atributos
+        // Código SAMA / Pares Matrícula + Admissão / Status / Arquivos: atributos do formulário
         codigo_sama: normalizarCodigoSama(formCodigoSama),
-        matriculas: normalizarMatriculas(formMatriculas),
+        matriculas_admissoes: normalizarMatriculasAdmissoes(formMatriculasAdmissoes),
         status_profissional: formStatus,
         arquivos_comprobatorios: arquivosFinais,
         inscricoes_ano: formInscricoes
@@ -772,21 +804,24 @@ export default function Profissionais() {
       return
     }
 
-    // Matrícula(s): OBRIGATÓRIO (ao menos uma)
-    const erroMatriculas = validarMatriculas(formMatriculas)
-    if (erroMatriculas) {
+    // Pares Matrícula + Data de Admissão: OBRIGATÓRIO (ao menos um par),
+    // sem repetição de matrícula e toda matrícula com a sua Data de Admissão
+    const erroMatriculasAdmissoes = validarMatriculasAdmissoes(formMatriculasAdmissoes)
+    if (erroMatriculasAdmissoes) {
       toast({
-        title: 'Matrícula(s) do Profissional',
-        description: erroMatriculas,
+        title: 'Matrícula(s) e Data(s) de Admissão',
+        description: erroMatriculasAdmissoes,
         variant: 'destructive',
       })
       return
     }
 
-    // Matrícula(s): sem repetição dentro do mesmo profissional
-    const matriculasNormais = normalizarMatriculas(formMatriculas)
-    const matriculasPreenchidas = formMatriculas.map((m) => (m || '').trim()).filter(Boolean)
-    if (matriculasPreenchidas.length !== matriculasNormais.length) {
+    // Pares normalizados (repetidas já descartadas pela normalização do serviço)
+    const matriculasAdmissoesNormais = normalizarMatriculasAdmissoes(formMatriculasAdmissoes)
+    const matriculasPreenchidas = formMatriculasAdmissoes
+      .map((p) => (p.matricula || '').trim())
+      .filter(Boolean)
+    if (matriculasPreenchidas.length !== matriculasAdmissoesNormais.length) {
       toast({
         title: 'Matrícula repetida',
         description:
@@ -798,7 +833,7 @@ export default function Profissionais() {
 
     // Matrícula(s): cada matrícula pertence a um único profissional
     const matriculaConflito = await existeMatriculaProfissional(
-      matriculasNormais,
+      matriculasAdmissoesNormais.map((p) => p.matricula),
       editingProfissional?.id,
     )
     if (matriculaConflito) {
@@ -830,15 +865,6 @@ export default function Profissionais() {
         title: 'Arquivo(s) Comprobatório(s) obrigatório(s)',
         description:
           'Há especialidade selecionada: anexe ao menos um documento comprobatório (ex.: Histórico Escolar, Certificado de Conclusão de Curso) antes de salvar.',
-        variant: 'destructive',
-      })
-      return
-    }
-
-    if (!formDataAdmissao.trim()) {
-      toast({
-        title: 'Data de Admissão obrigatória',
-        description: 'Informe a Data de Admissão do profissional.',
         variant: 'destructive',
       })
       return
@@ -1424,30 +1450,44 @@ export default function Profissionais() {
                             <span className="text-slate-400 italic text-xs">—</span>
                           ) : (
                             <span className="text-xs font-medium">
-                              {String(p.dias_afastado_sem_remuneracao).replace('.', ',')}
+                              {String(p.dias_afastado_sem_remuneracao)}
                             </span>
                           )}
                         </td>
                         <td className="py-3 px-4">
-                          {(p.matriculas || []).length === 0 ? (
-                            <span className="text-slate-400 italic text-xs">—</span>
-                          ) : (
-                            <div className="flex items-center gap-1 flex-wrap">
-                              {p.matriculas!.slice(0, 2).map((m, idx) => (
-                                <span
-                                  key={`${m}-${idx}`}
-                                  className="inline-flex items-center text-[11px] font-mono bg-slate-50 text-slate-700 border border-slate-200 rounded-sm px-2 py-0.5"
-                                >
-                                  {m}
-                                </span>
-                              ))}
-                              {(p.matriculas || []).length > 2 && (
-                                <span className="text-[10px] text-slate-400">
-                                  +{(p.matriculas || []).length - 2} mais
-                                </span>
-                              )}
-                            </div>
-                          )}
+                          {(() => {
+                            const pares =
+                              p.matriculas_admissoes ||
+                              (p.matriculas || []).map((m) => ({
+                                matricula: m,
+                                data_admissao: null as string | null,
+                              }))
+                            if (pares.length === 0) {
+                              return <span className="text-slate-400 italic text-xs">—</span>
+                            }
+                            return (
+                              <div className="flex items-center gap-1 flex-wrap">
+                                {pares.slice(0, 2).map((par, idx) => (
+                                  <span
+                                    key={`${par.matricula}-${idx}`}
+                                    className="inline-flex items-center gap-1 text-[11px] font-mono bg-slate-50 text-slate-700 border border-slate-200 rounded-sm px-2 py-0.5"
+                                  >
+                                    {par.matricula}
+                                    {par.data_admissao && (
+                                      <span className="font-sans text-[10px] text-slate-500">
+                                        · {par.data_admissao.split('-').reverse().join('/')}
+                                      </span>
+                                    )}
+                                  </span>
+                                ))}
+                                {pares.length > 2 && (
+                                  <span className="text-[10px] text-slate-400">
+                                    +{pares.length - 2} mais
+                                  </span>
+                                )}
+                              </div>
+                            )
+                          })()}
                         </td>
                         <td className="py-3 px-4">
                           <Badge
@@ -1736,46 +1776,73 @@ export default function Profissionais() {
                 <Input
                   id="dias_afastado_sem_remuneracao"
                   type="number"
-                  inputMode="decimal"
+                  inputMode="numeric"
                   min={0}
-                  step="0.5"
+                  step={1}
                   value={formDiasAfastado}
-                  onChange={(e) => setFormDiasAfastado(e.target.value)}
-                  placeholder="Ex.: 10 ou 10,5"
+                  onChange={(e) => {
+                    // Só inteiros: descarta ponto e vírgula (decimais) na digitação
+                    const limpo = e.target.value.replace(/[.,]/g, '')
+                    if (limpo !== e.target.value) e.target.value = limpo
+                    setFormDiasAfastado(limpo)
+                  }}
+                  onKeyDown={(e) => {
+                    // Bloqueia a digitação de ponto e vírgula (decimais)
+                    if (e.key === '.' || e.key === ',') e.preventDefault()
+                  }}
+                  placeholder="Ex.: 10"
                   className="mt-1 bg-white"
                   autoComplete="off"
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  Campo opcional. Informe um número não negativo (vazio = sem valor).
+                  Campo opcional. Informe um número INTEIRO não negativo — decimais (ponto ou
+                  vírgula) não são aceitos (vazio = sem valor).
                 </p>
               </div>
 
-              {/* Matrícula(s) — OBRIGATÓRIO, múltiplas por profissional, sem repetição */}
-              <div>
+              {/* Pares Matrícula + Data de Admissão — OBRIGATÓRIO, um card único:
+                  cada matrícula tem a sua própria Data de Admissão, sem repetição */}
+              <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
                 <Label htmlFor="matricula-0" className="text-xs font-semibold text-slate-700">
-                  Matrícula(s) do Profissional <span className="text-rose-500">*</span>
+                  Matrícula(s) e Data(s) de Admissão do Profissional{' '}
+                  <span className="text-rose-500">*</span>
                 </Label>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Informe ao menos uma matrícula. Use &quot;Adicionar matrícula&quot; quando o
-                  profissional tiver mais de uma; matrículas repetidas são bloqueadas.
+                  Informe ao menos uma matrícula com a sua Data de Admissão. Use &quot;Adicionar
+                  matrícula&quot; quando o profissional tiver mais de uma — cada nova matrícula
+                  recebe a sua própria data de admissão; matrículas repetidas são bloqueadas.
                 </p>
                 <div className="mt-1.5 space-y-2">
-                  {formMatriculas.map((matricula, index) => (
+                  {formMatriculasAdmissoes.map((par, index) => (
                     <div key={index} className="flex items-center gap-2">
-                      <Input
-                        id={`matricula-${index}`}
-                        value={matricula}
-                        onChange={(e) => handleAlterarMatricula(index, e.target.value)}
-                        placeholder={`Matrícula ${index + 1}`}
-                        className="bg-white"
-                        autoComplete="off"
-                      />
+                      <div className="flex-1 min-w-0">
+                        <span className="sr-only">{`Matrícula ${index + 1}`}</span>
+                        <Input
+                          id={`matricula-${index}`}
+                          value={par.matricula}
+                          onChange={(e) => handleAlterarMatricula(index, e.target.value)}
+                          placeholder={`Matrícula ${index + 1}`}
+                          className="bg-white"
+                          autoComplete="off"
+                        />
+                      </div>
+                      <div className="w-40 shrink-0">
+                        <span className="sr-only">{`Data de Admissão da matrícula ${index + 1}`}</span>
+                        <Input
+                          id={`data_admissao-${index}`}
+                          type="date"
+                          value={par.data_admissao || ''}
+                          onChange={(e) => handleDataAdmissaoLinhaChange(index, e.target.value)}
+                          className="bg-white"
+                          aria-label={`Data de Admissão da matrícula ${index + 1}`}
+                        />
+                      </div>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
                         onClick={() => handleRemoverMatricula(index)}
-                        disabled={formMatriculas.length <= 1}
+                        disabled={formMatriculasAdmissoes.length <= 1}
                         title="Remover matrícula"
                         aria-label={`Remover matrícula ${index + 1}`}
                         className="h-9 w-9 shrink-0 text-rose-600 hover:text-rose-800 hover:bg-rose-50"
@@ -1822,31 +1889,9 @@ export default function Profissionais() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* 1. Data de Admissão */}
-                <div>
-                  <Label
-                    htmlFor="data_admissao"
-                    className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
-                  >
-                    <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                    Data de Admissão <span className="text-rose-500">*</span>
-                  </Label>
-                  <Input
-                    id="data_admissao"
-                    type="date"
-                    value={formDataAdmissao}
-                    onChange={(e) => handleDataAdmissaoChange(e.target.value)}
-                    className="mt-1 bg-white"
-                    required
-                  />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    A data de admissão determina automaticamente a classe do profissional no
-                    sistema.
-                  </p>
-                </div>
-
-                {/* 2. Data de Nascimento */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Data de Nascimento (a Data de Admissão de cada matrícula
+                    fica no card único de Matrícula(s) e Data(s) de Admissão) */}
                 <div>
                   <Label
                     htmlFor="data_nascimento"
@@ -1865,7 +1910,8 @@ export default function Profissionais() {
                   />
                 </div>
 
-                {/* 3. Classe do Profissional (logo após Data de Nascimento) */}
+                {/* Classe do Profissional (classificação automática pela Data de
+                    Admissão da primeira matrícula) */}
                 <div>
                   <div className="flex items-center justify-between">
                     <Label
@@ -1892,9 +1938,12 @@ export default function Profissionais() {
                     </SelectContent>
                   </Select>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    {formDataAdmissao
-                      ? `Calculada automaticamente: ano de admissão (${formDataAdmissao.split('-')[0] || '-'}) comparado ao ano vigente (${new Date().getFullYear()}).`
-                      : 'Preenchida automaticamente ao selecionar a Data de Admissão.'}
+                    {(() => {
+                      const dataPrimeira = formMatriculasAdmissoes[0]?.data_admissao || ''
+                      return dataPrimeira
+                        ? `Calculada automaticamente: ano de admissão (${dataPrimeira.split('-')[0] || '-'}) comparado ao ano vigente (${new Date().getFullYear()}).`
+                        : 'Preenchida automaticamente a partir da Data de Admissão da primeira matrícula.'
+                    })()}
                   </p>
                 </div>
               </div>
@@ -2606,34 +2655,45 @@ export default function Profissionais() {
                 </div>
                 <div className="col-span-2">
                   <span className="text-slate-400 uppercase font-semibold text-[10px] block">
-                    Matrícula(s)
+                    Matrícula(s) e Data(s) de Admissão
                   </span>
-                  {(viewingProfissional.matriculas || []).length === 0 ? (
-                    <span className="text-slate-400 italic text-xs mt-1">Não informada</span>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5 mt-1">
-                      {viewingProfissional.matriculas!.map((m, idx) => (
-                        <span
-                          key={`${m}-${idx}`}
-                          className="inline-flex items-center text-xs font-mono bg-slate-100 text-slate-700 border border-slate-200 rounded-sm px-2 py-0.5"
-                        >
-                          {m}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <span className="text-slate-400 uppercase font-semibold text-[10px] block">
-                    Data de Admissão
-                  </span>
-                  <span className="font-medium text-slate-800 text-sm">
-                    {viewingProfissional.data_admissao
-                      ? new Date(
-                          `${viewingProfissional.data_admissao}T00:00:00`,
-                        ).toLocaleDateString('pt-BR')
-                      : 'Não informada'}
-                  </span>
+                  {(() => {
+                    const pares =
+                      viewingProfissional.matriculas_admissoes ||
+                      (viewingProfissional.matriculas || []).map((m) => ({
+                        matricula: m,
+                        data_admissao: null as string | null,
+                      }))
+                    if (pares.length === 0) {
+                      return (
+                        <span className="text-slate-400 italic text-xs mt-1">Não informada</span>
+                      )
+                    }
+                    return (
+                      <div className="flex flex-wrap gap-1.5 mt-1">
+                        {pares.map((par, idx) => (
+                          <span
+                            key={`${par.matricula}-${idx}`}
+                            className="inline-flex items-center gap-1 text-xs font-mono bg-slate-100 text-slate-700 border border-slate-200 rounded-sm px-2 py-0.5"
+                          >
+                            {par.matricula}
+                            {par.data_admissao ? (
+                              <span className="font-sans text-[10px] text-slate-500">
+                                · admissão{' '}
+                                {new Date(`${par.data_admissao}T00:00:00`).toLocaleDateString(
+                                  'pt-BR',
+                                )}
+                              </span>
+                            ) : (
+                              <span className="font-sans text-[10px] text-slate-400 italic">
+                                · sem data
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )
+                  })()}
                 </div>
                 <div>
                   <span className="text-slate-400 uppercase font-semibold text-[10px] block">
@@ -2885,11 +2945,14 @@ export default function Profissionais() {
                   pertencer a outro profissional.
                 </li>
                 <li>
-                  <strong>Matrícula(s) do Profissional:</strong> campo posicionado logo após o
-                  Código SAMA, de preenchimento <strong>obrigatório</strong>. Aceita{' '}
+                  <strong>Matrícula(s) e Data(s) de Admissão:</strong> card único posicionado logo
+                  após o Código SAMA, de preenchimento <strong>obrigatório</strong> — cada linha tem
+                  a <strong>Matrícula</strong> e a <strong>sua Data de Admissão</strong>. Aceita{' '}
                   <strong>múltiplas matrículas</strong> por profissional (botão{' '}
-                  <em>"Adicionar matrícula"</em>); matrículas repetidas no mesmo profissional não
-                  são aceitas e cada matrícula pertence a um único profissional.
+                  <em>"Adicionar matrícula"</em>), cada nova matrícula com a sua própria data de
+                  admissão; matrículas repetidas no mesmo profissional não são aceitas, cada
+                  matrícula pertence a um único profissional e salvar alguma matrícula sem a sua
+                  data de admissão é bloqueado com aviso amigável.
                 </li>
                 <li>
                   <strong>Status do Profissional:</strong> campo posicionado logo após as
@@ -2899,7 +2962,10 @@ export default function Profissionais() {
                 </li>
                 <li>
                   <strong>Data de Admissão:</strong> Data de ingresso do profissional na rede
-                  municipal de ensino (obrigatório).
+                  municipal de ensino (obrigatório), informada <strong>por matrícula</strong> no
+                  card único de Matrícula(s) e Data(s) de Admissão — a data da primeira matrícula é
+                  a que aparece como Data de Admissão do profissional e define a classe
+                  automaticamente.
                 </li>
                 <li>
                   <strong>Data de Nascimento:</strong> Data de nascimento do profissional
