@@ -382,7 +382,24 @@ export default function Login() {
       })
 
       if (updateErr) {
-        throw updateErr
+        // O GoTrue do Supabase bloqueia por padrão a reutilização da mesma senha
+        // (erro same_password / "New password should be different from the old
+        // password"). O sistema deve permitir que o usuário mantenha a senha atual:
+        // nesse caso, repetimos a alteração pela API Admin (contorno no servidor).
+        const erroSenhaIgual =
+          updateErr.code === 'same_password' ||
+          updateErr.status === 422 ||
+          /different from the old password|same password|mesma senha/i.test(updateErr.message || '')
+        if (erroSenhaIgual) {
+          const { error: fallbackErr } = await supabase.functions.invoke('reset-password-email', {
+            body: { acao: 'atualizar_senha', nova_senha: newPassword },
+          })
+          if (fallbackErr) {
+            throw fallbackErr
+          }
+        } else {
+          throw updateErr
+        }
       }
 
       setResetModalSuccess('Sua nova senha foi salva com sucesso!')

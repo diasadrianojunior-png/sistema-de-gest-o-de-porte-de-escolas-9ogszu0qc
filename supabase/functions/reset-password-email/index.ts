@@ -2,6 +2,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6.9.16'
 import { corsHeaders } from '../_shared/cors.ts'
+import { atualizarSenhaUsuario } from './atualizar-senha.ts'
 
 const DEFAULT_PROD_URL = 'https://sistema-de-gestao-de-porte-de-escolas-bf76d.goskip.app'
 
@@ -92,6 +93,15 @@ Deno.serve(async (req: Request) => {
     })
 
     const body = await req.json().catch(() => ({}))
+
+    // Ação alternativa: atualizar a senha do usuário autenticado (contorno do
+    // bloqueio same_password do GoTrue, que proíbe reutilizar a senha atual).
+    // A identificação do usuário vem SEMPRE da sessão (JWT do chamador),
+    // nunca do corpo da requisição.
+    if (body?.acao === 'atualizar_senha') {
+      return await atualizarSenhaUsuario(req, supabaseUrl, serviceRoleKey)
+    }
+
     const rawEmail = (body.email || '').trim().toLowerCase()
     const baseAppUrl = getBaseAppUrl(req.headers.get('origin'))
     const redirectUrl = `${baseAppUrl}/login`
