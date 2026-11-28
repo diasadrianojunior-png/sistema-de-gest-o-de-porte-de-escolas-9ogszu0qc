@@ -25,6 +25,8 @@ export interface Cargo {
   natureza?: string | null // 'EFETIVO' | 'TERCEIRIZADO'
   docente?: boolean | null
   ativo?: boolean | null
+  /** "Permite Migração de Profissionais deste Cargo" — true = Sim, false = Não */
+  permite_migracao_profissionais?: boolean | null
   created_at?: string
   updated_at?: string
 }

@@ -21,7 +21,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Plus, Edit2, Trash2, Loader2, Search, Briefcase } from 'lucide-react'
+import { Plus, Edit2, Trash2, Loader2, Search } from 'lucide-react'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
 import { toast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
@@ -38,7 +39,7 @@ export default function Cargos() {
   const [loadingCargos, setLoadingCargos] = useState(true)
   const [openCargoDialog, setOpenCargoDialog] = useState(false)
   const [editingCargo, setEditingCargo] = useState<Cargo | null>(null)
-  const [cargoForm, setCargoForm] = useState({ nome: '' })
+  const [cargoForm, setCargoForm] = useState({ nome: '', permite_migracao_profissionais: true })
   const [deletingCargo, setDeletingCargo] = useState<Cargo | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -64,13 +65,17 @@ export default function Cargos() {
 
   const handleOpenCreateCargo = () => {
     setEditingCargo(null)
-    setCargoForm({ nome: '' })
+    setCargoForm({ nome: '', permite_migracao_profissionais: true })
     setOpenCargoDialog(true)
   }
 
   const handleOpenEditCargo = (c: Cargo) => {
     setEditingCargo(c)
-    setCargoForm({ nome: c.nome })
+    setCargoForm({
+      nome: c.nome,
+      // Registros antigos não têm o campo: exibir sempre 'Sim' (padrão), nunca null
+      permite_migracao_profissionais: c.permite_migracao_profissionais !== false,
+    })
     setOpenCargoDialog(true)
   }
 
@@ -207,6 +212,9 @@ export default function Cargos() {
                   <tr>
                     <th className="py-3 px-4 font-medium w-28">Código</th>
                     <th className="py-3 px-4 font-medium">Nome do Cargo</th>
+                    <th className="py-3 px-4 font-medium w-56">
+                      Permite Migração de Profissionais deste Cargo
+                    </th>
                     <th className="py-3 px-4 font-medium text-right w-28">Ações</th>
                   </tr>
                 </thead>
@@ -219,6 +227,17 @@ export default function Cargos() {
                         </span>
                       </td>
                       <td className="py-3 px-4 font-medium text-slate-900">{c.nome}</td>
+                      <td className="py-3 px-4">
+                        {c.permite_migracao_profissionais !== false ? (
+                          <span className="inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Sim
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                            Não
+                          </span>
+                        )}
+                      </td>
                       <td className="py-3 px-4 text-right space-x-1">
                         {canEditCargos ? (
                           <>
@@ -297,6 +316,36 @@ export default function Cargos() {
                 onChange={(e) => setCargoForm({ ...cargoForm, nome: e.target.value })}
                 required
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                Permite Migração de Profissionais deste Cargo
+              </Label>
+              <RadioGroup
+                value={cargoForm.permite_migracao_profissionais ? 'sim' : 'nao'}
+                onValueChange={(v) =>
+                  setCargoForm({ ...cargoForm, permite_migracao_profissionais: v === 'sim' })
+                }
+                className="flex items-center gap-6 pt-1"
+                aria-label="Permite Migração de Profissionais deste Cargo"
+              >
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="sim" id="c-migracao-sim" />
+                  <Label htmlFor="c-migracao-sim" className="font-normal cursor-pointer">
+                    Sim
+                  </Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="nao" id="c-migracao-nao" />
+                  <Label htmlFor="c-migracao-nao" className="font-normal cursor-pointer">
+                    Não
+                  </Label>
+                </div>
+              </RadioGroup>
+              <p className="text-xs text-slate-500">
+                Define se este cargo permite a migração de profissionais que o exercem.
+              </p>
             </div>
 
             <DialogFooter className="pt-4">

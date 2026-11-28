@@ -81,12 +81,14 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Identificador do registro: gerado automaticamente pelo sistema na gravação (não é digitado).',
           'Nome do cargo: texto obrigatório, único no cadastro.',
+          '"Permite Migração de Profissionais deste Cargo": seleção com as opções Sim e Não, que define se os profissionais deste cargo podem migrar para outras unidades/vagas. O padrão para registros novos é "Sim"; registros anteriores ao atributo também aparecem como "Sim".',
         ],
       },
       {
         titulo: 'Regras e dependências',
         itens: [
           'Cadastre o cargo antes de utilizá-lo em Funções ou na Configuração de Vagas por Nível.',
+          '"Permite Migração de Profissionais deste Cargo" é um atributo informativo de gestão: não altera o comportamento de nenhum outro módulo e é mantido exclusivamente neste cadastro.',
           'Atenção ao excluir: cargos em uso por funções, configurações de RH ou vagas impactam os registros vinculados.',
           'A exclusão pede confirmação ao operador.',
         ],
@@ -95,7 +97,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         titulo: 'Permissões e auditoria',
         itens: [
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta.',
-          'Inclusões, alterações e exclusões são registradas na Auditoria.',
+          'Inclusões, alterações e exclusões são registradas na Auditoria — nas edições, o valor anterior e o novo de "Permite Migração de Profissionais deste Cargo" fazem parte do registro.',
         ],
       },
     ],
