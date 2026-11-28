@@ -128,6 +128,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Cadastros Mestres',
   },
   {
+    key: 'distribuicao',
+    label: 'Distribuição',
+    path: '/cadastros-mestres/distribuicao',
+    suporta_edicao: true,
+    ordem: 11,
+    categoria: 'Cadastros Mestres',
+  },
+  {
     key: 'usuarios',
     label: 'Usuários',
     path: '/administracao/usuarios',
@@ -281,6 +289,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     {
       menu_key: 'excedentes_distribuicao',
       menu_label: 'Excedentes da Distribuição',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 11,
+    },
+    {
+      menu_key: 'distribuicao',
+      menu_label: 'Distribuição',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,
