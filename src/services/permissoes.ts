@@ -120,6 +120,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Cadastros Mestres',
   },
   {
+    key: 'excedentes_distribuicao',
+    label: 'Excedentes da Distribuição',
+    path: '/cadastros-mestres/excedentes-distribuicao',
+    suporta_edicao: true,
+    ordem: 11,
+    categoria: 'Cadastros Mestres',
+  },
+  {
     key: 'usuarios',
     label: 'Usuários',
     path: '/administracao/usuarios',
@@ -265,6 +273,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     {
       menu_key: 'gera_lista_vagas_abertas',
       menu_label: 'Gera Lista de Vagas Abertas',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 11,
+    },
+    {
+      menu_key: 'excedentes_distribuicao',
+      menu_label: 'Excedentes da Distribuição',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,

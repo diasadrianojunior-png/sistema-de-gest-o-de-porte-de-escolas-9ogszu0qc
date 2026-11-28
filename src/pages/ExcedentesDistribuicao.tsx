@@ -20,6 +20,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
+import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
 import { ANOS_LETIVOS } from '@/pages/Etapas'
@@ -55,6 +56,7 @@ export default function ExcedentesDistribuicao() {
   const [erroFormulario, setErroFormulario] = useState<string | null>(null)
   const [exclusaoPendente, setExclusaoPendente] = useState<ExcedenteDistribuicao | null>(null)
   const [excluindo, setExcluindo] = useState(false)
+  const [paginaAtual, setPaginaAtual] = useState(1)
 
   useEffect(() => {
     carregar()
@@ -95,6 +97,18 @@ export default function ExcedentesDistribuicao() {
         (r.profissionais?.codigo ?? '').toLowerCase().includes(texto),
     )
   }, [registros, filtroTexto])
+
+  const itensPorPagina = ITENS_POR_PAGINA_PADRAO
+  const totalPaginas = Math.max(1, Math.ceil(listaFiltrada.length / itensPorPagina))
+  const paginaAtualEfetiva = Math.min(paginaAtual, totalPaginas)
+  const itensPaginados = useMemo(
+    () =>
+      listaFiltrada.slice(
+        (paginaAtualEfetiva - 1) * itensPorPagina,
+        paginaAtualEfetiva * itensPorPagina,
+      ),
+    [listaFiltrada, paginaAtualEfetiva, itensPorPagina],
+  )
 
   const abrirCriacao = () => {
     setFormulario(FORMULARIO_VAZIO)
@@ -222,7 +236,7 @@ export default function ExcedentesDistribuicao() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {listaFiltrada.map((r) => (
+                  {itensPaginados.map((r) => (
                     <TableRow key={r.id}>
                       <TableCell className="font-mono text-xs">{r.identificador}</TableCell>
                       <TableCell>{r.ano_letivo}</TableCell>
@@ -258,6 +272,14 @@ export default function ExcedentesDistribuicao() {
           )}
         </CardContent>
       </Card>
+
+      <PaginacaoTabela
+        paginaAtual={paginaAtualEfetiva}
+        totalRegistros={listaFiltrada.length}
+        itensPorPagina={itensPorPagina}
+        onMudarPagina={setPaginaAtual}
+        rotuloItens="excedentes"
+      />
 
       <Dialog open={dialogoAberto} onOpenChange={setDialogoAberto}>
         <DialogContent className="sm:max-w-lg">

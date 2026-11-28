@@ -94,6 +94,7 @@ export default function Layout() {
   const isTurmasActive = location.pathname === '/cadastros-mestres/turmas'
   const isProfissionaisActive = location.pathname === '/cadastros-mestres/profissionais'
   const isPorteEscolaActive = location.pathname === '/cadastros-mestres/porte-escola'
+  const isExcedentesActive = location.pathname === '/cadastros-mestres/excedentes-distribuicao'
   const isConfigRhActive =
     location.pathname === '/cadastros-mestres/configuracao-rh' ||
     location.pathname === '/cadastros-apoio/configuracao-rh'
@@ -140,6 +141,7 @@ export default function Layout() {
   const canViewConfigRh = canView('configuracao_rh')
   const canViewVagas = canView('vagas')
   const canViewGeraListaVagasAbertas = canView('gera_lista_vagas_abertas')
+  const canViewExcedentes = canView('excedentes_distribuicao')
 
   const canViewUsuarios = canView('usuarios')
   const canViewContasEmail = canView('contas_email')
@@ -156,7 +158,8 @@ export default function Layout() {
     canViewPorteEscola ||
     canViewConfigRh ||
     canViewVagas ||
-    canViewGeraListaVagasAbertas
+    canViewGeraListaVagasAbertas ||
+    canViewExcedentes
   const showCadastrosApoio =
     canViewCargos || canViewFuncoes || canViewEtapas || canViewAnosSeries || canViewEspecializacoes
   const showAdministracao =
@@ -714,6 +717,22 @@ export default function Layout() {
                               <span>Gera Lista de Vagas Abertas</span>
                             </NavLink>
                           )}
+                          {canViewExcedentes && (
+                            <NavLink
+                              to="/cadastros-mestres/excedentes-distribuicao"
+                              onClick={() => setMestresPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isExcedentesActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Users
+                                className={`w-4 h-4 shrink-0 ${isExcedentesActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Excedentes da Distribuição</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -864,6 +883,23 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isGeraListaVagasAbertasActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Gera Lista de Vagas Abertas</span>
+                            </NavLink>
+                          )}
+                          {canViewExcedentes && (
+                            <NavLink
+                              to="/cadastros-mestres/excedentes-distribuicao"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Excedentes da Distribuição"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isExcedentesActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Users
+                                className={`w-3.5 h-3.5 shrink-0 ${isExcedentesActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Excedentes da Distribuição</span>
                             </NavLink>
                           )}
                         </div>

@@ -594,6 +594,46 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'excedentes_distribuicao',
+    titulo: 'Excedentes da Distribuição',
+    categoria: 'Cadastros Mestres',
+    path: '/cadastros-mestres/excedentes-distribuicao',
+    resumo:
+      'Cadastro dos excedentes da distribuição por Ano Letivo e Profissional (identificador EXC-XXXX automático).',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Registrar os excedentes da distribuição, vinculando um Profissional a um Ano Letivo.',
+          'Cada Profissional pode figurar uma única vez em cada Ano Letivo (chave: Ano Letivo + Profissional).',
+        ],
+      },
+      {
+        titulo: 'Atributos',
+        itens: [
+          'Identificador do registro: gerado automaticamente pelo sistema na gravação (padrão EXC-0001, EXC-0002, ...), não é digitado nem editável.',
+          'Ano Letivo: obrigatório, selecionado no combobox padrão do sistema (anos de 2020 a 2040), o mesmo padrão das demais telas.',
+          'Profissional: obrigatório, vinculado ao módulo de Profissionais — o seletor lista apenas profissionais ativos.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'O mesmo par Ano Letivo + Profissional não pode ser cadastrado em duplicidade: a tentativa é bloqueada com mensagem amigável na tela.',
+          'Exclusão sempre com confirmação ao operador; a listagem é atualizada após excluir.',
+          'O seletor de Profissional depende do Cadastro de Profissionais: somente profissionais ativos são ofertados.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta.',
+          'Inclusões, alterações e exclusões são registradas na Auditoria, com os valores anteriores e novos (Ano Letivo e Profissional) e quem/quando.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'usuarios',
     titulo: 'Usuários',
     categoria: 'Administração do Sistema',
