@@ -767,6 +767,8 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Salva-se o conjunto completo de unidades do operador: ao editar, as unidades marcadas substituem as anteriores (as desmarcadas deixam de ser vinculadas).',
           'Operador vinculado a unidades enxerga APENAS os dados (Turmas, Vagas e Profissionais) das Unidades Escolares vinculadas.',
+          'A restrição alcança também o módulo de Unidades Escolares: o operador vinculado vê somente as unidades às quais está vinculado.',
+          'A restrição alcança igualmente os seletores de Unidade Escolar das telas — Turmas, Vagas, Profissionais, Porte por Escola/Ano e Painel de Início —, que listam apenas as unidades permitidas ao operador vinculado.',
           'Operador SEM nenhum vínculo continua vendo tudo, e o Administrador sempre vê tudo — comportamento mantido do sistema.',
           'Excluir o vínculo de um usuário faz com que ele volte a enxergar os dados de todas as unidades.',
         ],
