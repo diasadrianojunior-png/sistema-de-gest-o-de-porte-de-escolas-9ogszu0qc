@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase/client'
+import { getUnidadesPermitidasUsuarioLogado } from '@/services/usuario-unidade'
 import { UnidadeEscolar } from '@/types/gestao-escolar'
 import { registrarAuditoria } from './auditoria'
 
@@ -9,10 +10,18 @@ export const getUnidadesEscolares = async (
 ): Promise<UnidadeEscolar[]> => {
   const ano = anoLetivoReferencia || 2026
 
-  const { data, error } = await db
-    .from('unidades_escolares')
-    .select('*, unidade_escolar_ano(ano_letivo, qtd_alunos)')
-    .order('codigo', { ascending: true })
+  // Regra de vínculo usuário–unidade: Operador com vínculos recebe somente as
+  // unidades vinculadas; admin e operador sem vínculo recebem todas.
+  const permitidas = await getUnidadesPermitidasUsuarioLogado()
+  const unidadesIds = permitidas.unidadesIds
+
+  let query = db.from('unidades_escolares').select('*, unidade_escolar_ano(ano_letivo, qtd_alunos)')
+
+  if (unidadesIds) {
+    query = query.in('id', unidadesIds)
+  }
+
+  const { data, error } = await query.order('codigo', { ascending: true })
 
   if (error) {
     console.error('Erro ao buscar unidades escolares:', error)

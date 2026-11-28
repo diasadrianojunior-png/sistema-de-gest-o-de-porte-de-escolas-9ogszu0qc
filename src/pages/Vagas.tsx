@@ -222,8 +222,6 @@ export const VagasPage: React.FC = () => {
   useEffect(() => {
     async function carregarMestres() {
       try {
-        const permitidas = await getUnidadesPermitidasUsuarioLogado()
-        const unidadesRestritas = permitidas.unidadesIds
         const [listaEscolas, listaCargos, listaFuncoes, listaProfissionais] = await Promise.all([
           getUnidadesEscolares(),
           getCargos(),
@@ -232,15 +230,9 @@ export const VagasPage: React.FC = () => {
         ])
         // Regra de vínculo usuário–unidade: Operador com vínculos vê apenas os
         // dados das suas unidades; admin e operador sem vínculo veem tudo.
-        setEscolas(
-          unidadesRestritas
-            ? listaEscolas.filter((e) => unidadesRestritas.includes(e.id))
-            : listaEscolas,
-        )
-        // Reflete a restrição nas vagas já carregadas (recarregarTudo aplica o mesmo filtro)
-        if (unidadesRestritas) {
-          setVagas((prev) => prev.filter((v) => unidadesRestritas.includes(v.unidade_escolar_id)))
-        }
+        // A restrição já vem aplicada dentro dos serviços (getUnidadesEscolares,
+        // getProfissionais e listarVagasCompletas via recarregarTudo).
+        setEscolas(listaEscolas)
         setCargosGerais(listaCargos)
         setFuncoesGerais(listaFuncoes)
         setProfissionaisGerais(listaProfissionais)
@@ -279,13 +271,11 @@ export const VagasPage: React.FC = () => {
       }
 
       // 2. Listar vagas cadastradas com filtros (com 'TODAS' / 'TODOS', traz todas as vagas do ano)
-      // Restrição de vínculo usuário–unidade: operador com vínculos só consulta suas unidades
-      const permitidas = await getUnidadesPermitidasUsuarioLogado()
-      const unidadesRestritas = permitidas.unidadesIds
+      // Restrição de vínculo usuário–unidade: aplicada dentro do serviço
+      // listarVagasCompletas (operador com vínculos só consulta suas unidades)
       const listaVagas = await listarVagasCompletas({
         anoLetivo,
         unidadeEscolarId: isTodasUnidades ? undefined : unidadeSelecionadaId,
-        unidadesEscolaresIds: unidadesRestritas ?? undefined,
         funcao: funcaoFiltro,
         cargoId: cargoFiltro,
         periodo: periodoFiltro,

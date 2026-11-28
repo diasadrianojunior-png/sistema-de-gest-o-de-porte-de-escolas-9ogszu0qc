@@ -94,7 +94,7 @@ import { buscarProfissionaisPorConteudoArquivos } from '@/services/profissionais
 import { supabase } from '@/lib/supabase/client'
 import { exportarProfissionaisExcel } from '@/services/profissionais-export'
 import { getUnidadesEscolares } from '@/services/unidades-escolares'
-import { getUnidadesPermitidasUsuarioLogado } from '@/services/usuario-unidade'
+
 import { getCargos, getFuncoes } from '@/services/apoio'
 import { getEspecializacoes } from '@/services/especializacoes'
 import {
@@ -234,8 +234,6 @@ export default function Profissionais() {
   const carregarDadosIniciais = async () => {
     try {
       setLoading(true)
-      const permitidas = await getUnidadesPermitidasUsuarioLogado()
-      const unidadesRestritas = permitidas.unidadesIds
       const [profsData, unidadesData, cargosData, funcoesData, especializacoesData] =
         await Promise.all([
           getProfissionais(),
@@ -246,16 +244,10 @@ export default function Profissionais() {
         ])
       // Regra de vínculo usuário–unidade: Operador com vínculos vê apenas os
       // profissionais das suas unidades; admin e operador sem vínculo veem tudo.
-      setProfissionais(
-        unidadesRestritas
-          ? profsData.filter((p) => unidadesRestritas.includes(p.unidade_escolar_id))
-          : profsData,
-      )
-      setUnidades(
-        unidadesRestritas
-          ? unidadesData.filter((u) => unidadesRestritas.includes(u.id))
-          : unidadesData,
-      )
+      // A restrição já vem aplicada dentro dos serviços (getProfissionais e
+      // getUnidadesEscolares); nada a refiltrar aqui.
+      setProfissionais(profsData)
+      setUnidades(unidadesData)
       setCargos(cargosData)
       setFuncoes(funcoesData)
       setEspecializacoes(especializacoesData)

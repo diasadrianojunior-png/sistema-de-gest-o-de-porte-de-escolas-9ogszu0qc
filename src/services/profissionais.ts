@@ -11,6 +11,7 @@ import {
   ProfissionalMatriculaAdmissao,
 } from '@/types/gestao-escolar'
 import { registrarAuditoria } from './auditoria'
+import { getUnidadesPermitidasUsuarioLogado } from './usuario-unidade'
 import {
   removerArquivoComprobatorio,
   excluirArquivosDoProfissional,
@@ -394,10 +395,13 @@ export function validarDiasAfastadoSemRemuneracao(valor?: string | number | null
  * Busca listagem completa de profissionais com suas unidades e vagas vinculadas
  */
 export async function getProfissionais(): Promise<Profissional[]> {
-  const { data: profs, error } = await db
-    .from('profissionais')
-    .select(
-      `
+  // Regra de vínculo usuário–unidade: Operador com vínculos vê apenas os
+  // profissionais das suas unidades; admin e operador sem vínculo veem todos.
+  const permitidas = await getUnidadesPermitidasUsuarioLogado()
+  const unidadesIds = permitidas.unidadesIds
+
+  let query = db.from('profissionais').select(
+    `
       *,
       unidade_escolar:unidades_escolares(*),
       vagas_vinculadas:profissional_vagas(
@@ -422,8 +426,13 @@ export async function getProfissionais(): Promise<Profissional[]> {
       ),
       inscricoes_ano:profissional_ano_inscricoes(*)
     `,
-    )
-    .order('created_at', { ascending: false })
+  )
+
+  if (unidadesIds) {
+    query = query.in('unidade_escolar_id', unidadesIds)
+  }
+
+  const { data: profs, error } = await query.order('created_at', { ascending: false })
 
   if (error) {
     console.error('Erro ao buscar profissionais:', error)
@@ -437,7 +446,12 @@ export async function getProfissionais(): Promise<Profissional[]> {
  * Busca um profissional por ID
  */
 export async function getProfissionalPorId(id: string): Promise<Profissional | null> {
-  const { data, error } = await db
+  // Regra de vínculo usuário–unidade: Operador com vínculos só acessa os
+  // profissionais das suas unidades; admin e operador sem vínculo acessam todos.
+  const permitidas = await getUnidadesPermitidasUsuarioLogado()
+  const unidadesIds = permitidas.unidadesIds
+
+  let query = db
     .from('profissionais')
     .select(
       `
@@ -467,7 +481,12 @@ export async function getProfissionalPorId(id: string): Promise<Profissional | n
     `,
     )
     .eq('id', id)
-    .maybeSingle()
+
+  if (unidadesIds) {
+    query = query.in('unidade_escolar_id', unidadesIds)
+  }
+
+  const { data, error } = await query.maybeSingle()
 
   if (error) {
     console.error(`Erro ao buscar profissional ${id}:`, error)

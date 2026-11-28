@@ -6,6 +6,7 @@ import {
   NivelFaixaFormatada,
 } from './faixas-nivel-unidade'
 import { registrarAuditoria } from './auditoria'
+import { getUnidadesPermitidasUsuarioLogado } from './usuario-unidade'
 
 const db = supabase as any
 
@@ -99,6 +100,11 @@ export async function calcularNivelSugeridoParaUnidade(
  * ordenados por ano letivo desc e código asc.
  */
 export async function getPortesEscolaAno(anoLetivoFiltro?: number): Promise<PorteEscolaAno[]> {
+  // Regra de vínculo usuário–unidade: Operador com vínculos vê apenas os portes
+  // das suas unidades; admin e operador sem vínculo veem todos.
+  const permitidas = await getUnidadesPermitidasUsuarioLogado()
+  const unidadesIds = permitidas.unidadesIds
+
   let query = db
     .from('porte_escola_ano')
     .select(`
@@ -109,6 +115,11 @@ export async function getPortesEscolaAno(anoLetivoFiltro?: number): Promise<Port
     `)
     .order('ano_letivo', { ascending: false })
     .order('codigo', { ascending: true })
+
+  if (unidadesIds) {
+    if (unidadesIds.length === 0) return []
+    query = query.in('unidade_escolar_id', unidadesIds)
+  }
 
   if (anoLetivoFiltro) {
     query = query.eq('ano_letivo', anoLetivoFiltro)
@@ -128,7 +139,11 @@ export async function getPortesEscolaAno(anoLetivoFiltro?: number): Promise<Port
  * Busca um registro por ID com a unidade escolar associada.
  */
 export async function getPorteEscolaAnoPorId(id: string): Promise<PorteEscolaAno | null> {
-  const { data, error } = await db
+  // Regra de vínculo usuário–unidade: porte de unidade fora do vínculo não é acessível.
+  const permitidas = await getUnidadesPermitidasUsuarioLogado()
+  const unidadesIds = permitidas.unidadesIds
+
+  let query = db
     .from('porte_escola_ano')
     .select(`
       *,
@@ -137,7 +152,13 @@ export async function getPorteEscolaAnoPorId(id: string): Promise<PorteEscolaAno
       )
     `)
     .eq('id', id)
-    .maybeSingle()
+
+  if (unidadesIds) {
+    if (unidadesIds.length === 0) return null
+    query = query.in('unidade_escolar_id', unidadesIds)
+  }
+
+  const { data, error } = await query.maybeSingle()
 
   if (error) {
     console.error(`Erro ao buscar porte da escola ID ${id}:`, error)
@@ -158,6 +179,17 @@ export async function salvarPorteEscolaAno(
   // 1. Validações básicas obrigatórias
   if (!input.unidade_escolar_id) {
     throw new Error('A "Unidade Escolar" é de preenchimento obrigatório.')
+  }
+  // Regra de vínculo usuário–unidade: operador com vínculos só salva porte
+  // de suas unidades; admin e operador sem vínculo podem salvar em qualquer uma.
+  {
+    const permitidas = await getUnidadesPermitidasUsuarioLogado()
+    const unidadesIds = permitidas.unidadesIds
+    if (unidadesIds && !unidadesIds.includes(input.unidade_escolar_id)) {
+      throw new Error(
+        'Você só pode salvar registros das Unidades Escolares vinculadas ao seu usuário.',
+      )
+    }
   }
   const ano = Number(input.ano_letivo)
   if (!ano || ano < 2020 || ano > 2040) {

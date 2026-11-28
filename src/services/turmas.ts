@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase/client'
 import { Turma } from '@/types/gestao-escolar'
 import { registrarAuditoria } from './auditoria'
+import { getUnidadesPermitidasUsuarioLogado } from './usuario-unidade'
 
 const db = supabase as any
 
@@ -21,14 +22,23 @@ export interface UpdateTurmaInput {
 }
 
 export const getTurmas = async (): Promise<Turma[]> => {
-  const { data, error } = await db
-    .from('turmas')
-    .select(`
+  // Regra de vínculo usuário–unidade: Operador com vínculos vê apenas as turmas
+  // das suas unidades; admin e operador sem vínculo veem todas.
+  const permitidas = await getUnidadesPermitidasUsuarioLogado()
+  const unidadesIds = permitidas.unidadesIds
+
+  let query = db.from('turmas').select(`
       *,
       unidade_escolar:unidades_escolares(id, codigo, nome, tipo_atendimento),
       etapa:etapas(id, codigo, nome, ano_letivo),
       ano_serie:anos_series(id, codigo, nome, ano_letivo)
     `)
+
+  if (unidadesIds) {
+    query = query.in('unidade_escolar_id', unidadesIds)
+  }
+
+  const { data, error } = await query
     .order('ano_letivo', { ascending: false })
     .order('codigo', { ascending: true })
 

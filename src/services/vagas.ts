@@ -21,6 +21,7 @@ import {
 } from '@/services/auditoria'
 import { getConfiguracoesRh } from '@/services/configuracao-rh'
 import { calcularVagasPorNivel, VagaCalculadaMemoria } from '@/services/configuracao-rh-calculo'
+import { getUnidadesPermitidasUsuarioLogado } from './usuario-unidade'
 import {
   VagaReal,
   StatusVagaReal,
@@ -300,13 +301,24 @@ const SELECT_COMPLETO = `
 export async function listarVagasCompletas(
   filtros?: FiltrosVagasListagem,
 ): Promise<VagaCompleta[]> {
+  // Regra de vínculo usuário–unidade: Operador com vínculos vê apenas as vagas
+  // das suas unidades; admin e operador sem vínculo veem todas. A restrição é
+  // aplicada em AMBOS os caminhos (com e sem filtros).
+  const permitidas = await getUnidadesPermitidasUsuarioLogado()
+  const unidadesIds = permitidas.unidadesIds
+
   if (filtros && Object.keys(filtros).length > 0) {
-    return listarVagasFiltradas(filtros)
+    return listarVagasFiltradas({
+      ...filtros,
+      unidadesEscolaresIds: filtros.unidadesEscolaresIds ?? unidadesIds,
+    })
   }
-  const { data, error } = await supabase
-    .from(TABELA)
-    .select(SELECT_COMPLETO)
-    .order('created_at', { ascending: false })
+
+  let query = supabase.from(TABELA).select(SELECT_COMPLETO)
+  if (unidadesIds) {
+    query = query.in('unidade_escolar_id', unidadesIds)
+  }
+  const { data, error } = await query.order('created_at', { ascending: false })
   if (error) throw error
   return (data || []) as unknown as VagaCompleta[]
 }
@@ -371,10 +383,17 @@ export async function listarVagasFiltradas(filtros: FiltrosVagasListagem): Promi
   let query = supabase.from(TABELA).select(SELECT_COMPLETO)
   if (filtros.anoLetivo) query = query.eq('ano_letivo', filtros.anoLetivo)
   const uid = filtros.unidadeEscolarId || filtros.unidadeId
-  if (uid && isUuidValido(uid)) query = query.eq('unidade_escolar_id', uid)
-  else if (filtros.unidadesEscolaresIds && filtros.unidadesEscolaresIds.length > 0) {
-    query = query.in('unidade_escolar_id', filtros.unidadesEscolaresIds)
-  } else if (filtros.unidadesEscolaresIds && filtros.unidadesEscolaresIds.length === 0) {
+  // Restrição de vínculo usuário–unidade: quando há unidades permitidas,
+  // uma unidade fora delas não pode ser consultada (defesa no serviço).
+  const restritas = filtros.unidadesEscolaresIds
+  if (restritas && uid && isUuidValido(uid)) {
+    if (!restritas.includes(uid)) return []
+    query = query.eq('unidade_escolar_id', uid)
+  } else if (uid && isUuidValido(uid)) {
+    query = query.eq('unidade_escolar_id', uid)
+  } else if (restritas && restritas.length > 0) {
+    query = query.in('unidade_escolar_id', restritas)
+  } else if (restritas && restritas.length === 0) {
     return []
   }
   if (
@@ -447,7 +466,15 @@ export async function contarVagasFiltradas(filtros: FiltrosVagasListagem): Promi
 }
 
 export async function getVagaCompleta(id: string): Promise<VagaCompleta | null> {
-  const { data, error } = await supabase.from(TABELA).select(SELECT_COMPLETO).eq('id', id).limit(1)
+  // Regra de vínculo usuário–unidade: vaga de unidade fora do vínculo não é acessível.
+  const permitidas = await getUnidadesPermitidasUsuarioLogado()
+  const unidadesIds = permitidas.unidadesIds
+
+  let query = supabase.from(TABELA).select(SELECT_COMPLETO).eq('id', id).limit(1)
+  if (unidadesIds) {
+    query = query.in('unidade_escolar_id', unidadesIds)
+  }
+  const { data, error } = await query
   if (error) throw error
   return ((data || [])[0] as unknown as VagaCompleta) ?? null
 }

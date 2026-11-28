@@ -52,6 +52,7 @@ import { getTurmas, createTurma, updateTurma, deleteTurma } from '@/services/tur
 import { getEtapas, createEtapa, getAnosSeries, createAnoSerie } from '@/services/apoio'
 import { getUnidadesEscolares } from '@/services/unidades-escolares'
 import { getUnidadesPermitidasUsuarioLogado } from '@/services/usuario-unidade'
+
 import { Turma, Etapa, AnoSerie, UnidadeEscolar } from '@/types/gestao-escolar'
 import { ANOS_LETIVOS } from './Etapas'
 
@@ -102,6 +103,10 @@ export default function Turmas() {
   const carregarDados = async () => {
     try {
       setLoading(true)
+      // Regra de vínculo usuário–unidade: Operador com vínculos vê apenas as
+      // turmas das suas unidades; admin e operador sem vínculo veem tudo.
+      // A restrição é aplicada dentro dos serviços (getTurmas e getUnidadesEscolares);
+      // aqui ela é replicada para o seletor da unidade do formulário, que usa "unidades".
       const permitidas = await getUnidadesPermitidasUsuarioLogado()
       const unidadesRestritas = permitidas.unidadesIds
       const [turmasData, etapasData, anosSeriesData, unidadesData] = await Promise.all([
@@ -110,13 +115,7 @@ export default function Turmas() {
         getAnosSeries(),
         getUnidadesEscolares(),
       ])
-      // Regra de vínculo usuário–unidade: Operador com vínculos vê apenas as
-      // turmas das suas unidades; admin e operador sem vínculo veem tudo.
-      setTurmas(
-        unidadesRestritas
-          ? turmasData.filter((t) => unidadesRestritas.includes(t.unidade_escolar_id))
-          : turmasData,
-      )
+      setTurmas(turmasData)
       setEtapas(etapasData)
       setAnosSeries(anosSeriesData)
       setUnidades(

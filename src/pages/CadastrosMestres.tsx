@@ -100,6 +100,9 @@ export default function CadastrosMestres() {
   const loadData = async () => {
     try {
       setLoading(true)
+      // Regra de vínculo usuário–unidade: dentro do serviço, o Operador com
+      // vínculos recebe somente suas unidades; admin e operador sem vínculo
+      // recebem todas.
       const data = await getUnidadesEscolares()
       setUnidades(data)
     } catch (err: any) {
