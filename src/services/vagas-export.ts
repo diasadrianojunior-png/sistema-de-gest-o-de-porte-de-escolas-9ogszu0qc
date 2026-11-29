@@ -21,7 +21,7 @@ export function exportarVagasExcel(vagas: VagaReal[], nomeArquivo = 'cadastro-va
     'Unidade Escolar',
     'Tipo de Vínculo',
     'Cargo/Função da Vaga',
-    'Nº Seq.',
+    'Turma',
     'Período',
     'Modalidade',
     'Status',
@@ -61,7 +61,7 @@ export function exportarVagasExcel(vagas: VagaReal[], nomeArquivo = 'cadastro-va
       `"${(v.unidade_escolar?.nome || '').replace(/"/g, '""')}"`,
       tipo,
       `"${cargoOuFuncao.replace(/"/g, '""')}"`,
-      v.numero_sequencial,
+      `"${((v.turma as any)?.nome || '').replace(/"/g, '""')}"`,
       rotuloPeriodo(v.periodo),
       v.modalidade === 'ITINERANTE' ? 'Itinerante' : 'Fixo',
       statusRotulo,
@@ -132,7 +132,7 @@ export function exportarVagasPDF(
         <td style="padding: 6px 8px; border: 1px solid #e2e8f0; font-weight: 500;">${v.unidade_escolar?.nome || '-'}</td>
         <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">
           <div style="font-weight: 600;">${cargoOuFuncao}</div>
-          <div style="font-size: 10px; color: #64748b;">${v.tipo_vinculo === 'CARGO' ? 'Cargo' : 'Função'} · Seq #${v.numero_sequencial}</div>
+          <div style="font-size: 10px; color: #64748b;">${v.tipo_vinculo === 'CARGO' ? 'Cargo' : 'Função'}${(v.turma as any)?.nome ? ` · Turma: ${(v.turma as any).nome}` : ''}</div>
         </td>
         <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${rotuloPeriodo}</td>
         <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${v.modalidade === 'ITINERANTE' ? 'Itinerante' : 'Fixo'}</td>
@@ -212,9 +212,9 @@ export function exportarVagasPDF(
         <thead>
           <tr>
             <th style="width: 80px;">Cód.</th>
-            <th>Unidade Escolar</th>
-            <th>Função (Nº)</th>
-            <th style="width: 80px;">Período</th>
+           <th>Unidade Escolar</th>
+           <th>Cargo/Função (Turma)</th>
+           <th style="width: 80px;">Período</th>
             <th style="width: 90px;">Modalidade</th>
             <th>Cargo</th>
             <th>Nome do Ocupante</th>

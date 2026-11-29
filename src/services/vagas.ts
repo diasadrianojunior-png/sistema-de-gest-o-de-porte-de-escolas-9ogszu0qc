@@ -8,7 +8,8 @@
  *  - Profissional Titular e Profissional Ocupante: FKs para Profissionais
  *      (o MESMO profissional pode ser titular e ocupante da mesma vaga).
  *  - Vaga Excedente: Não = gerada automaticamente; Sim = inserida manualmente.
- *  - Identificação automática: VAG-XXXX; código e número sequencial preservados.
+ *  - Identificação automática: VAG-XXXX.
+ *  - Turma: vínculo opcional com o módulo de Turmas (listagem por Unidade Escolar).
  * Fluxos preservados: geração automática (prévia/resumo/confirmação, preserva
  * vagas ocupadas, excedentes => EXCEDENTE), migração entre anos letivos,
  * inserção/edição/exclusão manual, exportação e auditoria.
@@ -154,7 +155,7 @@ export interface InserirVagaManualInput {
   profissionalOcupanteId?: string | null
   profissionalTitularId?: string | null
   observacao?: string | null
-  numeroSequencial?: number | null
+  turmaId?: string | null
   funcao?: string | null
   configuracaoRhId?: string | null
   configuracaoRhLinhaId?: string | null
@@ -175,7 +176,7 @@ export interface EditarVagaManualInput {
   profissionalTitularId?: string | null
   nomeOcupante?: string | null
   observacao?: string | null
-  numeroSequencial?: number | null
+  turmaId?: string | null
 }
 
 export class ValidacaoVagaError extends Error {}
@@ -241,8 +242,8 @@ function montarPayloadVaga(
   if ((input as InserirVagaManualInput).anoLetivo) {
     payload.ano_letivo = (input as InserirVagaManualInput).anoLetivo
   }
-  if (input.numeroSequencial !== undefined && input.numeroSequencial !== null) {
-    payload.numero_sequencial = input.numeroSequencial
+  if ('turmaId' in input) {
+    payload.turma_id = (input as InserirVagaManualInput | EditarVagaManualInput).turmaId || null
   }
   if ((input as InserirVagaManualInput).configuracaoRhId) {
     payload.configuracao_rh_id = (input as InserirVagaManualInput).configuracaoRhId
@@ -272,25 +273,10 @@ async function gerarProximoCodigo(): Promise<string> {
   return `VAG-${String(tentativa).padStart(4, '0')}`
 }
 
-async function gerarProximoSequencial(
-  unidadeEscolarId: string,
-  anoLetivo: number,
-): Promise<number> {
-  const { data, error } = await supabase
-    .from(TABELA)
-    .select('numero_sequencial')
-    .eq('unidade_escolar_id', unidadeEscolarId)
-    .eq('ano_letivo', anoLetivo)
-    .order('numero_sequencial', { ascending: false })
-    .limit(1)
-  if (error) throw error
-  const ultimo = (data?.[0]?.numero_sequencial as number | undefined) ?? 0
-  return ultimo + 1
-}
-
 const SELECT_COMPLETO = `
   *,
   unidade_escolar:unidade_escolar_id(id, nome, tipo_atendimento),
+  turma:turma_id(id, nome, codigo, ano_letivo),
   cargo:cargo_id(id, nome, codigo),
   funcao_objeto:funcao_id(id, nome, codigo),
   profissional_titular:profissional_titular_id(id, nome, codigo),
@@ -329,7 +315,7 @@ export async function listarVagasAnoLetivo(anoLetivo: number): Promise<VagaCompl
     .select(SELECT_COMPLETO)
     .eq('ano_letivo', anoLetivo)
     .order('unidade_escolar_id', { ascending: true })
-    .order('numero_sequencial', { ascending: true })
+    .order('created_at', { ascending: true })
   if (error) throw error
   return (data || []) as unknown as VagaCompleta[]
 }
@@ -344,7 +330,7 @@ export async function getVagasAnoUnidade(
     .select(SELECT_COMPLETO)
     .eq('ano_letivo', anoLetivo)
     .eq('unidade_escolar_id', unidadeEscolarId)
-    .order('numero_sequencial', { ascending: true })
+    .order('created_at', { ascending: true })
   if (error) throw error
   return (data || []) as unknown as VagaCompleta[]
 }
@@ -425,7 +411,7 @@ export async function listarVagasFiltradas(filtros: FiltrosVagasListagem): Promi
       query = query.eq('periodo', filtros.periodo)
     }
   }
-  query = query.order('numero_sequencial', { ascending: true })
+  query = query.order('created_at', { ascending: true })
   const { data, error } = await query
   if (error) throw error
   let lista = (data || []) as unknown as VagaCompleta[]
@@ -536,6 +522,8 @@ function descricaoVaga(
   else if (v.profissional_titular_id) partes.push(`Titular: ${v.profissional_titular_id}`)
   if (v.profissional_ocupante?.nome) partes.push(`Ocupante: ${v.profissional_ocupante.nome}`)
   else if (v.profissional_ocupante_id) partes.push(`Ocupante: ${v.profissional_ocupante_id}`)
+  if (v.turma?.nome) partes.push(`Turma: ${v.turma.nome}`)
+  else if (v.turma_id) partes.push(`Turma: ${v.turma_id}`)
   partes.push(`Vaga Excedente: ${v.vaga_excedente ? 'Sim' : 'Não'}`)
   const prefixo =
     acao === 'criacao'
@@ -564,7 +552,8 @@ function detalheVaga(v: Partial<VagaCompleta> & Record<string, any>): Record<str
     profissional_titular_id: v.profissional_titular_id ?? null,
     profissional_ocupante_id: v.profissional_ocupante_id ?? null,
     vaga_excedente: v.vaga_excedente ?? false,
-    numero_sequencial: v.numero_sequencial ?? null,
+    turma_id: v.turma_id ?? null,
+    turma_nome: v.turma?.nome ?? null,
   }
 }
 
@@ -575,12 +564,8 @@ function detalheVaga(v: Partial<VagaCompleta> & Record<string, any>): Record<str
 export async function inserirVagaManual(input: InserirVagaManualInput): Promise<VagaCompleta> {
   validarVagaManual(input)
   const codigo = await gerarProximoCodigo()
-  const sequencial =
-    input.numeroSequencial ||
-    (await gerarProximoSequencial(input.unidadeEscolarId, input.anoLetivo))
   const payload = montarPayloadVaga(input)
   payload.codigo = codigo
-  payload.numero_sequencial = sequencial
   payload.vaga_excedente = true // inserção manual = vaga excedente
 
   const statusInformado = input.statusOcupante || input.status
@@ -1292,17 +1277,13 @@ export async function confirmarGeracaoVagas(
     abertasRemovidas = ids.length
   }
 
-  // 4. Sequencial inicial a partir do maior existente
-  let sequencial = ocupadas.reduce((max, v) => Math.max(max, Number(v.numero_sequencial ?? 0)), 0)
-
-  // 5. Inserir novas vagas calculadas
+  // 4. Inserir novas vagas calculadas
   let novasCriadas = 0
   const cfgId = previa.configuracaoUsada?.id || null
 
   for (const vl of previa.vagasLinhas) {
     const totalDestaLinha = vl.quantidadeFinal
     for (let i = 0; i < totalDestaLinha; i += 1) {
-      sequencial += 1
       const codigo = await gerarProximoCodigo()
       const payload: Record<string, unknown> = {
         codigo,
@@ -1315,7 +1296,6 @@ export async function confirmarGeracaoVagas(
         dias_semana: vl.modalidade === 'ITINERANTE' ? Number(vl.diasSemana ?? 2) : null,
         status: 'ABERTA',
         vaga_excedente: false,
-        numero_sequencial: sequencial,
         configuracao_rh_id: cfgId,
       }
       const { error: insErr } = await supabase.from(TABELA).insert(payload as any)
@@ -1511,7 +1491,6 @@ export async function migrarVagasAnoLetivo(
   let semOcupante = 0
 
   for (const vaga of listaOrigem) {
-    const sequencial = await gerarProximoSequencial(vaga.unidade_escolar_id, params.anoDestino)
     const codigo = await gerarProximoCodigo()
 
     // Nova regra do usuário: copiar também titular e ocupante da vaga de origem.
@@ -1535,7 +1514,6 @@ export async function migrarVagasAnoLetivo(
       dias_semana: vaga.dias_semana ?? null,
       status: statusDestino,
       vaga_excedente: Boolean(vaga.vaga_excedente),
-      numero_sequencial: sequencial,
       configuracao_rh_id: vaga.configuracao_rh_id ?? null,
       observacao: vaga.observacao ?? null,
       profissional_titular_id: titularId,

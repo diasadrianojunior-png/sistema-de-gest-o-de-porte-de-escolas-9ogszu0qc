@@ -559,7 +559,6 @@ export interface VagaReal {
   funcao?: string | null
   funcao_id?: string | null
   tipo_vinculo?: TipoVinculoVaga | string | null
-  numero_sequencial: number
   periodo?: PeriodoEscola | null
   turma_id?: string | null
   modalidade: ModalidadeRhVaga | string
