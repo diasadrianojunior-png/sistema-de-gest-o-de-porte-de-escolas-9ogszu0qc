@@ -9,6 +9,7 @@ import {
   Funcao,
   Profissional,
   PeriodoEscola,
+  Turma,
 } from '@/types/gestao-escolar'
 import {
   listarVagasCompletas,
@@ -33,6 +34,7 @@ import { getUnidadesEscolares } from '@/services/unidades-escolares'
 import { getUnidadesPermitidasUsuarioLogado } from '@/services/usuario-unidade'
 import { getCargos, getFuncoes } from '@/services/apoio'
 import { getProfissionais } from '@/services/profissionais'
+import { getTurmas } from '@/services/turmas'
 import { exportarVagasExcel, exportarVagasPDF } from '@/services/vagas-export'
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -154,7 +156,6 @@ export const VagasPage: React.FC = () => {
   const [novoPeriodo, setNovoPeriodo] = useState<PeriodoEscola | 'SEM'>('SEM')
   const [novaModalidade, setNovaModalidade] = useState<'FIXO' | 'ITINERANTE'>('FIXO')
   const [novosDiasSemana, setNovosDiasSemana] = useState<number>(2)
-  const [novoSequencial, setNovoSequencial] = useState<string>('')
   const [novoOcupante, setNovoOcupante] = useState<string>('')
   const [novaObservacao, setNovaObservacao] = useState<string>('')
   const [salvandoInsercao, setSalvandoInsercao] = useState<boolean>(false)
@@ -167,7 +168,6 @@ export const VagasPage: React.FC = () => {
   const [editPeriodo, setEditPeriodo] = useState<PeriodoEscola | 'SEM'>('SEM')
   const [editModalidade, setEditModalidade] = useState<'FIXO' | 'ITINERANTE'>('FIXO')
   const [editDiasSemana, setEditDiasSemana] = useState<number>(2)
-  const [editSequencial, setEditSequencial] = useState<string>('')
   const [editStatus, setEditStatus] = useState<StatusVagaReal>('ABERTA')
   const [editObservacao, setEditObservacao] = useState<string>('')
   const [salvandoEdicao, setSalvandoEdicao] = useState<boolean>(false)
@@ -211,8 +211,10 @@ export const VagasPage: React.FC = () => {
   // 10. Profissional Ocupante
   const [formOcupanteId, setFormOcupanteId] = useState<string>('')
 
-  // Outros campos auxiliares
-  const [formSequencial, setFormSequencial] = useState<string>('')
+  // Turma (opcional, dependente da Unidade Escolar — vínculo com o módulo de Turmas)
+  const [formTurmaId, setFormTurmaId] = useState<string>('')
+  const [turmasFormulario, setTurmasFormulario] = useState<Turma[]>([])
+  const [carregandoTurmasForm, setCarregandoTurmasForm] = useState<boolean>(false)
   const [formObservacao, setFormObservacao] = useState<string>('')
   const [salvandoFormulario, setSalvandoFormulario] = useState<boolean>(false)
   // Alerta da regra de consistência entre Profissional Ocupante e Status da Vaga
@@ -525,6 +527,50 @@ export const VagasPage: React.FC = () => {
     }
   }
 
+  // Carregar as turmas (módulo de Turmas) compatíveis com a Unidade Escolar e o Ano Letivo
+  // do formulário — dependência dinâmica entre cadastros (regra permanente).
+  const carregarTurmasFormulario = async (unidadeEscolarId: string, anoLetivoForm: number) => {
+    if (!unidadeEscolarId) {
+      setTurmasFormulario([])
+      return
+    }
+    setCarregandoTurmasForm(true)
+    try {
+      const todas = await getTurmas()
+      setTurmasFormulario(
+        todas.filter(
+          (t) =>
+            (t.unidade_escolar_id || (t as any).unidade_escolar?.id) === unidadeEscolarId &&
+            Number(t.ano_letivo) === Number(anoLetivoForm),
+        ),
+      )
+    } catch (err: any) {
+      console.error('Erro ao carregar turmas da unidade:', err)
+      setTurmasFormulario([])
+      toast({
+        title: 'Erro ao carregar turmas',
+        description: err.message || 'Falha ao buscar as turmas da Unidade Escolar.',
+        variant: 'destructive',
+      })
+    } finally {
+      setCarregandoTurmasForm(false)
+    }
+  }
+
+  // Ao trocar a Unidade Escolar (ou o Ano Letivo) no formulário: limpa a turma escolhida
+  // e recarrega as opções compatíveis. Não roda na abertura do modal (o par
+  // unidade|ano já foi carregado por quem abriu o formulário).
+  const ultimoParUnidadeAnoRef = React.useRef<string>('')
+  useEffect(() => {
+    if (!modalFormularioAberto || !formUnidadeId) return
+    const par = `${formUnidadeId}|${formAnoLetivo}`
+    if (par === ultimoParUnidadeAnoRef.current) return
+    ultimoParUnidadeAnoRef.current = par
+    setFormTurmaId('')
+    carregarTurmasFormulario(formUnidadeId, formAnoLetivo)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formUnidadeId, formAnoLetivo, modalFormularioAberto])
+
   // Abrir modal de nova vaga (novo formulário com os 10 atributos na ordem exata do usuário)
   const handleAbrirNovaVaga = () => {
     setModoEdicao(false)
@@ -541,10 +587,21 @@ export const VagasPage: React.FC = () => {
     setFormStatusOcupante('ABERTA')
     setFormTitularId('')
     setFormOcupanteId('')
-    setFormSequencial('')
+    setFormTurmaId('')
+    setTurmasFormulario([])
     setFormObservacao('')
     setExibindoAlertaConsistencia(false)
     setModalFormularioAberto(true)
+    if (formAnoLetivo) {
+      const unidadeInicial =
+        unidadeSelecionadaId !== 'TODAS' && unidadeSelecionadaId !== 'TODOS'
+          ? unidadeSelecionadaId
+          : escolas[0]?.id || ''
+      if (unidadeInicial) {
+        ultimoParUnidadeAnoRef.current = `${unidadeInicial}|${formAnoLetivo}`
+        carregarTurmasFormulario(unidadeInicial, formAnoLetivo)
+      }
+    }
   }
 
   // Abrir modal de edição (preenche os 10 atributos na ordem exata)
@@ -583,11 +640,14 @@ export const VagasPage: React.FC = () => {
     setFormOcupanteId(v.profissional_ocupante_id || '')
 
     // Auxiliares
-    setFormSequencial(String(v.numero_sequencial || ''))
+    setFormTurmaId(v.turma_id || '')
     setFormObservacao(v.observacao || '')
 
     setExibindoAlertaConsistencia(false)
     setModalFormularioAberto(true)
+    // Carrega as opções de Turma compatíveis com a unidade/ano da vaga em edição
+    ultimoParUnidadeAnoRef.current = `${v.unidade_escolar_id}|${v.ano_letivo}`
+    carregarTurmasFormulario(v.unidade_escolar_id, v.ano_letivo)
   }
 
   // Salvar formulário (criação ou edição com dependências dinâmicas estritas)
@@ -659,11 +719,11 @@ export const VagasPage: React.FC = () => {
           periodo: formPeriodo === 'GERAL' ? null : formPeriodo,
           modalidade: formModalidade,
           diasSemana: formModalidade === 'ITINERANTE' ? formDiasSemana : null,
-          numeroSequencial: formSequencial ? Number(formSequencial) : null,
           statusOcupante: formStatusOcupante,
           profissionalTitularId: formTitularId || null,
           profissionalOcupanteId: formOcupanteId || null,
           observacao: formObservacao || null,
+          turmaId: formTurmaId || null,
         })
 
         toast({
@@ -689,11 +749,11 @@ export const VagasPage: React.FC = () => {
           periodo: formPeriodo === 'GERAL' ? null : formPeriodo,
           modalidade: formModalidade,
           diasSemana: formModalidade === 'ITINERANTE' ? formDiasSemana : null,
-          numeroSequencial: formSequencial ? Number(formSequencial) : null,
           statusOcupante: formStatusOcupante,
           profissionalTitularId: formTitularId || null,
           profissionalOcupanteId: formOcupanteId || null,
           observacao: formObservacao || null,
+          turmaId: formTurmaId || null,
         })
 
         toast({
@@ -735,7 +795,7 @@ export const VagasPage: React.FC = () => {
       await excluirVagaManual(vagaParaExcluir.id)
       toast({
         title: 'Vaga excluída com sucesso',
-        description: `A vaga ${vagaParaExcluir.codigo || ''} (${vagaParaExcluir.funcao} Nº ${vagaParaExcluir.numero_sequencial}) foi removida.`,
+        description: `A vaga ${vagaParaExcluir.codigo || ''} (${vagaParaExcluir.funcao}) foi removida.`,
       })
       setModalExcluirAberto(false)
       recarregarTudo()
@@ -1380,6 +1440,7 @@ export const VagasPage: React.FC = () => {
                 <TableHead className="font-semibold text-slate-700">
                   Cargo / Função da Vaga
                 </TableHead>
+                <TableHead className="font-semibold text-slate-700 max-w-[140px]">Turma</TableHead>
                 <TableHead className="font-semibold text-slate-700">Período</TableHead>
                 <TableHead className="font-semibold text-slate-700">Modalidade</TableHead>
                 <TableHead className="w-24 text-center font-semibold text-slate-700">
@@ -1400,14 +1461,14 @@ export const VagasPage: React.FC = () => {
             <TableBody>
               {carregando ? (
                 <TableRow>
-                  <TableCell colSpan={12} className="h-32 text-center text-slate-500">
+                  <TableCell colSpan={13} className="h-32 text-center text-slate-500">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto text-blue-600 mb-2" />
                     Carregando vagas...
                   </TableCell>
                 </TableRow>
               ) : vagas.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={12} className="h-36 text-center text-slate-500">
+                  <TableCell colSpan={13} className="h-36 text-center text-slate-500">
                     <p className="font-semibold text-slate-700 text-sm">
                       {unidadeSelecionadaId === 'TODAS' || unidadeSelecionadaId === 'TODOS'
                         ? `Nenhuma vaga cadastrada para o Ano Letivo ${anoLetivo}`
@@ -1477,6 +1538,22 @@ export const VagasPage: React.FC = () => {
                       {v.tipo_vinculo === 'CARGO'
                         ? v.cargo?.nome || v.funcao || 'Cargo'
                         : v.funcao_objeto?.nome || v.funcao || 'Função'}
+                    </TableCell>
+                    {/* 5b. Turma (opcional) */}
+                    <TableCell
+                      className="text-slate-700 max-w-[140px] truncate"
+                      title={v.turma?.nome || ''}
+                    >
+                      {v.turma ? (
+                        <span className="text-xs font-medium text-slate-800">
+                          {v.turma.nome}
+                          {v.turma.codigo ? (
+                            <span className="text-slate-400 text-[10px]"> ({v.turma.codigo})</span>
+                          ) : null}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic text-[11px]">—</span>
+                      )}
                     </TableCell>
                     {/* 6. Período */}
                     <TableCell className="text-slate-600">
@@ -2593,20 +2670,42 @@ export const VagasPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Observações e Sequencial */}
+            {/* Turma (opcional — dependente da Unidade Escolar, módulo de Turmas) e Observações */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <Label className="text-xs font-semibold text-slate-700">
-                  Nº Sequencial (opcional)
-                </Label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={formSequencial}
-                  onChange={(e) => setFormSequencial(e.target.value)}
-                  placeholder="Automático"
-                  className="mt-1 h-9 text-xs"
-                />
+                <Label className="text-xs font-semibold text-slate-700">Turma (opcional)</Label>
+                <Select
+                  value={formTurmaId || 'sem-turma'}
+                  onValueChange={(val) => setFormTurmaId(val === 'sem-turma' ? '' : val)}
+                  disabled={!formUnidadeId || carregandoTurmasForm}
+                >
+                  <SelectTrigger className="mt-1 h-9 text-xs bg-white">
+                    <SelectValue
+                      placeholder={
+                        !formUnidadeId
+                          ? 'Selecione a Unidade Escolar primeiro'
+                          : carregandoTurmasForm
+                            ? 'Carregando turmas...'
+                            : turmasFormulario.length === 0
+                              ? 'Nenhuma turma desta unidade'
+                              : 'Selecione a turma'
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    <SelectItem value="sem-turma">Sem Turma</SelectItem>
+                    {turmasFormulario.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.nome} {t.codigo ? `(${t.codigo})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {!formUnidadeId && (
+                  <span className="text-[11px] text-amber-600 mt-1 block">
+                    Selecione a Unidade Escolar para listar as turmas dela.
+                  </span>
+                )}
               </div>
               <div className="sm:col-span-2">
                 <Label className="text-xs font-semibold text-slate-700">Observações</Label>
@@ -2670,8 +2769,7 @@ export const VagasPage: React.FC = () => {
             <p className="text-xs text-slate-700 leading-relaxed">
               Deseja realmente excluir a vaga{' '}
               <strong>
-                {vagaParaExcluir?.codigo || ''} ({vagaParaExcluir?.funcao} Nº{' '}
-                {vagaParaExcluir?.numero_sequencial})
+                {vagaParaExcluir?.codigo || ''} ({vagaParaExcluir?.funcao})
               </strong>{' '}
               de <strong>{vagaParaExcluir?.unidade_escolar?.nome}</strong>?
             </p>
@@ -2798,6 +2896,12 @@ export const VagasPage: React.FC = () => {
                   <strong>Profissional Ocupante:</strong> opcional, vinculado ao Cadastro de
                   Profissionais, podendo ser o mesmo profissional o titular e o ocupante da mesma
                   vaga.
+                </li>
+                <li>
+                  <strong>Turma:</strong> opcional, vinculada ao módulo de Turmas — o campo lista
+                  apenas as turmas da Unidade Escolar selecionada e do Ano Letivo informado. Ao
+                  trocar a unidade (ou o ano), a turma escolhida é limpa e a lista é recarregada.
+                  Vagas sem turma são válidas.
                 </li>
                 <li>
                   <strong>Vaga Excedente:</strong> atributo automático ("Não" quando a vaga é gerada

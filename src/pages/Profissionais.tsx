@@ -2293,7 +2293,8 @@ export default function Profissionais() {
                                       return (
                                         <SelectItem key={vg.id} value={vg.id}>
                                           {vg.codigo ? `${vg.codigo} - ` : ''}
-                                          {vg.funcao} (Nº {vg.numero_sequencial}
+                                          {vg.funcao}{' '}
+                                          {vg.turma?.nome ? `- Turma: ${vg.turma.nome}` : ''}
                                           {vg.periodo ? ` - ${vg.periodo}` : ''})
                                           {jaOcupada
                                             ? ` [Ocupada por ${vg.nome_ocupante || 'Outro'}]`

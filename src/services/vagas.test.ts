@@ -584,7 +584,6 @@ describe('Testes Unitários da Etapa 2 — Regras do Usuário', () => {
       {
         id: 'vaga-existente-1',
         configuracao_rh_linha_id: linha.id,
-        numero_sequencial: 1,
         status: 'OCUPADA',
       },
     ]
@@ -597,10 +596,10 @@ describe('Testes Unitários da Etapa 2 — Regras do Usuário', () => {
   it('Regerar com redução e vagas ocupadas → ocupadas viram EXCEDENTE e nunca são deletadas', () => {
     // Cenário: eram 4 vagas de Serviços Gerais Feminino e agora o novo porte dá apenas 2
     const existentesOcupadas: Partial<VagaReal>[] = [
-      { id: 'sg-1', status: 'OCUPADA', numero_sequencial: 1 },
-      { id: 'sg-2', status: 'OCUPADA', numero_sequencial: 2 },
-      { id: 'sg-3', status: 'OCUPADA', numero_sequencial: 3 },
-      { id: 'sg-4', status: 'OCUPADA', numero_sequencial: 4 },
+      { id: 'sg-1', status: 'OCUPADA' },
+      { id: 'sg-2', status: 'OCUPADA' },
+      { id: 'sg-3', status: 'OCUPADA' },
+      { id: 'sg-4', status: 'OCUPADA' },
     ]
 
     const qtdIdeal = 2
@@ -646,7 +645,6 @@ describe('Testes Unitários da Etapa 2 — Regras do Usuário', () => {
       {
         id: 'v1',
         funcao: 'Professor Regente',
-        numero_sequencial: 1,
         periodo: 'MANHA',
         modalidade: 'FIXO',
         dias_semana: null,
@@ -660,7 +658,6 @@ describe('Testes Unitários da Etapa 2 — Regras do Usuário', () => {
       {
         id: 'v2',
         funcao: 'Professor Regente',
-        numero_sequencial: 2,
         periodo: 'MANHA',
         modalidade: 'FIXO',
         dias_semana: null,
@@ -674,7 +671,6 @@ describe('Testes Unitários da Etapa 2 — Regras do Usuário', () => {
       {
         id: 'v3',
         funcao: 'Auxiliar de Serviços',
-        numero_sequencial: 1,
         periodo: null,
         modalidade: 'FIXO',
         dias_semana: null,
@@ -693,7 +689,6 @@ describe('Testes Unitários da Etapa 2 — Regras do Usuário', () => {
       const ocupanteId = vo.profissional_ocupante_id ?? null
       return {
         funcao: vo.funcao,
-        numero_sequencial: vo.numero_sequencial,
         periodo: vo.periodo,
         modalidade: vo.modalidade,
         dias_semana: vo.dias_semana,

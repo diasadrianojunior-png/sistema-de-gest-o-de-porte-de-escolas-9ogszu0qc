@@ -11,7 +11,7 @@ export type { VagaCompleta }
 const TABELA = 'vaga' as const
 
 /**
- * Lista as vagas do Ano Letivo informado, ordenadas por Unidade Escolar e número sequencial.
+ * Lista as vagas do Ano Letivo informado, ordenadas por Unidade Escolar e código da vaga.
  * Somente leitura: não altera registros, apenas consulta para a lista do novo módulo.
  * Regra de vínculo usuário–unidade: Operador com vínculos vê apenas as vagas das
  * suas unidades; admin e operador sem vínculo veem todas.
@@ -43,7 +43,7 @@ export async function listarVagasAbertasAnoLetivo(anoLetivo: number): Promise<Va
 
   const { data, error } = await query
     .order('unidade_escolar_id', { ascending: true })
-    .order('numero_sequencial', { ascending: true })
+    .order('codigo', { ascending: true, nullsFirst: false })
   if (error) throw error
   return (data || []) as unknown as VagaCompleta[]
 }

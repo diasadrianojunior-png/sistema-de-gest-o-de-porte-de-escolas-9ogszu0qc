@@ -700,7 +700,7 @@ export const UnidadeVagasDrilldown: React.FC<UnidadeVagasDrilldownProps> = ({
               <TableRow className="border-b border-slate-200 text-xs">
                 <TableHead className="w-24 font-semibold text-slate-700">Código</TableHead>
                 <TableHead className="font-semibold text-slate-700">Função</TableHead>
-                <TableHead className="w-16 font-semibold text-slate-700 text-center">Nº</TableHead>
+                <TableHead className="font-semibold text-slate-700">Turma</TableHead>
                 <TableHead className="font-semibold text-slate-700">Período</TableHead>
                 <TableHead className="font-semibold text-slate-700">Modalidade</TableHead>
                 <TableHead className="font-semibold text-slate-700">Cargo</TableHead>
@@ -756,8 +756,11 @@ export const UnidadeVagasDrilldown: React.FC<UnidadeVagasDrilldownProps> = ({
                       {v.codigo || '—'}
                     </TableCell>
                     <TableCell className="font-semibold text-slate-800">{v.funcao}</TableCell>
-                    <TableCell className="text-center font-bold text-slate-600">
-                      {v.numero_sequencial}
+                    <TableCell
+                      className="text-slate-700 max-w-[140px] truncate"
+                      title={v.turma?.nome || ''}
+                    >
+                      {v.turma?.nome || <span className="text-slate-400 italic">—</span>}
                     </TableCell>
                     <TableCell className="text-slate-600">
                       {v.periodo ? (
@@ -1058,7 +1061,8 @@ export const UnidadeVagasDrilldown: React.FC<UnidadeVagasDrilldownProps> = ({
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2 text-slate-900">
               <UserCheck className="w-5 h-5 text-blue-600" />
-              Editar Vaga: {vagaEmEdicao?.funcao} (Nº {vagaEmEdicao?.numero_sequencial})
+              Editar Vaga: {vagaEmEdicao?.funcao}{' '}
+              {vagaEmEdicao?.turma?.nome ? `· Turma: ${vagaEmEdicao.turma.nome}` : ''}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
               {unidade.nome} · Código: {vagaEmEdicao?.codigo || 'Novo'}
