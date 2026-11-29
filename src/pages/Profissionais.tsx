@@ -763,13 +763,15 @@ export default function Profissionais() {
       return
     }
 
-    // CPF do Profissional: OBRIGATÓRIO, com 11 dígitos e ÚNICO entre os profissionais
+    // CPF do Profissional: OBRIGATÓRIO, com 11 dígitos, DÍGITO VERIFICADOR válido e ÚNICO entre os profissionais
     const resultadoCpf = await validarCpfCompleto(formCpf, editingProfissional?.id)
     if (resultadoCpf.erro) {
       toast({
         title: resultadoCpf.duplicado
           ? 'CPF já cadastrado para outro profissional'
-          : 'CPF obrigatório',
+          : resultadoCpf.dvInvalido
+            ? 'CPF inválido'
+            : 'CPF obrigatório',
         description: resultadoCpf.erro,
         variant: 'destructive',
       })
@@ -1748,9 +1750,10 @@ export default function Profissionais() {
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
                   Campo obrigatório e único: informe os 11 dígitos do CPF — a formatação é opcional,
-                  o sistema aceita 000.000.000-00 ou somente os dígitos. Salvar sem preencher, com
-                  CPF inválido ou já cadastrado para outro profissional é bloqueado com aviso
-                  amigável.
+                  o sistema aceita 000.000.000-00 ou somente os dígitos. O dígito verificador é
+                  validado (CPF com dígito que não confere, ou sequência com todos os dígitos
+                  iguais, bloqueia o salvamento). Salvar sem preencher, com CPF inválido ou já
+                  cadastrado para outro profissional é bloqueado com aviso amigável.
                 </p>
               </div>
 

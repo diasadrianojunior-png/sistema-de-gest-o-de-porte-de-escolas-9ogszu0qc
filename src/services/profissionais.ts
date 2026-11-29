@@ -82,7 +82,38 @@ export function formatarCpf(valor?: string | null): string {
 }
 
 /**
- * Valida o CPF: campo OBRIGATÓRIO com 11 dígitos numéricos.
+ * Valida o DÍGITO VERIFICADOR do CPF pelo algoritmo oficial (módulo 11):
+ * os 9 primeiros dígitos geram o 10º dígito, e os 10 primeiros geram o 11º.
+ * Também rejeita as sequências com todos os dígitos iguais
+ * (000.000.000-00, 111.111.111-11, …), que passariam pelo algoritmo.
+ * Retorna true quando os dígitos verificadores conferem.
+ */
+export function validarDigitosVerificadoresCpf(digitos: string): boolean {
+  if (!/^\d{11}$/.test(digitos)) return false
+
+  // Sequência inválida conhecida: todos os 11 dígitos iguais
+  if (/^(\d)\1{10}$/.test(digitos)) return false
+
+  const calcularDigito = (trecho: string): number => {
+    let soma = 0
+    for (let i = 0; i < trecho.length; i++) {
+      soma += Number(trecho[i]) * (trecho.length + 1 - i)
+    }
+    const resto = soma % 11
+    return resto < 2 ? 0 : 11 - resto
+  }
+
+  const dv1 = calcularDigito(digitos.slice(0, 9))
+  if (Number(digitos[9]) !== dv1) return false
+
+  const dv2 = calcularDigito(digitos.slice(0, 10))
+  return Number(digitos[10]) === dv2
+}
+
+/**
+ * Valida o CPF: campo OBRIGATÓRIO com 11 dígitos numéricos, sequências com
+ * todos os dígitos iguais rejeitadas e DÍGITO VERIFICADOR conferido pelo
+ * algoritmo oficial (módulo 11).
  * Retorna a mensagem amigável ou null quando válido.
  */
 export function validarCpf(valor?: string | null): string | null {
@@ -92,6 +123,12 @@ export function validarCpf(valor?: string | null): string | null {
   }
   if (digitos.length !== 11) {
     return 'CPF inválido: informe os 11 dígitos do CPF (somente números; pontos e hífen são aceitos).'
+  }
+  if (/^(\d)\1{10}$/.test(digitos)) {
+    return 'CPF inválido: sequências com todos os dígitos iguais (ex.: 000.000.000-00, 111.111.111-11) não são CPFs válidos. Verifique o número informado.'
+  }
+  if (!validarDigitosVerificadoresCpf(digitos)) {
+    return 'CPF inválido: o dígito verificador não confere com os 9 primeiros dígitos. Revise o número do CPF digitado (ex.: 000.000.000-00).'
   }
   return null
 }
@@ -310,7 +347,7 @@ export interface SalvarProfissionalInput {
   data_nascimento?: string | null
   classe?: ClasseProfissional | string | null
   classificacao_concurso?: string | null
-  /** CPF do Profissional: OBRIGATÓRIO (11 dígitos) e ÚNICO entre os profissionais */
+  /** CPF do Profissional: OBRIGATÓRIO (11 dígitos), ÚNICO entre os profissionais e validado quanto ao DÍGITO VERIFICADOR (algoritmo oficial) */
   cpf?: string | null
   /** E-mail do Profissional: campo obrigatório; validado no formato e no domínio institucional */
   email_profissional?: string | null
@@ -377,6 +414,8 @@ export function calcularClasseProfissional(
 export type ResultadoValidacaoCpf = {
   erro: string | null
   duplicado: boolean
+  /** true quando o problema é o dígito verificador ou sequência inválida de CPF */
+  dvInvalido: boolean
 }
 
 /**
@@ -389,15 +428,23 @@ export async function validarCpfCompleto(
   profissionalIdAtual?: string | null,
 ): Promise<ResultadoValidacaoCpf> {
   const erro = validarCpf(valor)
-  if (erro) return { erro, duplicado: false }
+  if (erro) {
+    const digitos = normalizarCpf(valor)
+    const dvInvalido =
+      digitos.length === 11 &&
+      !/^(\d)\1{10}$/.test(digitos) &&
+      !validarDigitosVerificadoresCpf(digitos)
+    return { erro, duplicado: false, dvInvalido }
+  }
 
   const existe = await existeCpf(valor || '', profissionalIdAtual)
   return existe
     ? {
         erro: 'CPF já cadastrado: já existe outro profissional com este CPF. Cada CPF só pode pertencer a um profissional.',
         duplicado: true,
+        dvInvalido: false,
       }
-    : { erro: null, duplicado: false }
+    : { erro: null, duplicado: false, dvInvalido: false }
 }
 
 /**
