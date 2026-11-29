@@ -807,6 +807,47 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'migracao_vagas',
+    titulo: 'Migração de Vagas',
+    categoria: 'Processamento',
+    path: '/processamento/migracao-vagas',
+    resumo:
+      'Processamento que copia todas as Vagas de cada Unidade Escolar do Ano Letivo de Origem para o Ano Letivo de Destino, gerando novos registros ou EDITANDO os já existentes na mesma unidade, e leva junto os Profissionais vinculados somente dos Cargos com "Permite Migração de Profissionais deste Cargo" = Sim.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Preparar o Ano Letivo de Destino a partir do Ano Letivo de Origem: todas as vagas de cada unidade escolar do ano de origem passam a existir no ano de destino, na MESMA unidade.',
+          'Se o Ano de Destino ainda não tem a vaga equivalente, um NOVO registro é gerado; se já tem, o registro existente é EDITADO durante a migração (nada é duplicado).',
+        ],
+      },
+      {
+        titulo: 'Como usar',
+        itens: [
+          'Escolha o Ano Letivo de Origem e o Ano Letivo de Destino (o ano de destino deve ser DIFERENTE do de origem).',
+          'Ao escolher o Ano de Origem, o sistema conta as vagas cadastradas: se o ano de origem NÃO possui vagas, um alerta amarelo é exibido e a migração não deve ser processada.',
+          'Se o Ano de Destino JÁ possui vagas, um aviso informativo (não-bloqueante) é exibido: os registros equivalentes serão EDITADOS durante a migração.',
+          'Clique em "Processar a Migração" e confirme no diálogo: o processamento é atômico no servidor — ou migra tudo, ou nada.',
+        ],
+      },
+      {
+        titulo: 'Profissionais vinculados às vagas',
+        itens: [
+          'Os Profissionais vinculados a cada vaga (titular, ocupante, nome do ocupante, vínculos e distribuição) migram SOMENTE quando o Cargo da vaga tem a opção "Permite Migração de Profissionais deste Cargo" = Sim (configurada no módulo Cargos).',
+          'Vagas de cargos sem essa permissão migram SEM profissionais e ficam com status Aberta no Ano de Destino.',
+          'A configuração "Permite Migração de Profissionais deste Cargo" fica no módulo Cargos (Cadastros de Apoio).',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Processamento do Menu Principal; a validação da permissão é refeita no servidor antes de processar.',
+          'Cada migração processada é registrada na Auditoria (entidade "Migração de Vagas"), com as contagens do processamento (vagas criadas, editadas, com e sem profissionais) e quem/quando.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'usuarios',
     titulo: 'Usuários',
     categoria: 'Administração do Sistema',

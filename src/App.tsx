@@ -29,6 +29,7 @@ import ExcedentesDistribuicao from './pages/ExcedentesDistribuicao'
 import Distribuicao from './pages/Distribuicao'
 import EditaisMovimentacao from './pages/EditaisMovimentacao'
 import InscricaoMovimentacao from './pages/InscricaoMovimentacao'
+import MigracaoVagas from './pages/MigracaoVagas'
 import { RouteGuard } from './components/RouteGuard'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import NotFound from './pages/NotFound'
@@ -119,6 +120,14 @@ const App = () => (
                 element={
                   <RouteGuard menuKey="inscricao_movimentacao">
                     <InscricaoMovimentacao />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/processamento/migracao-vagas"
+                element={
+                  <RouteGuard menuKey="migracao_vagas">
+                    <MigracaoVagas />
                   </RouteGuard>
                 }
               />

@@ -152,6 +152,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Processamento',
   },
   {
+    key: 'migracao_vagas',
+    label: 'Migração de Vagas',
+    path: '/processamento/migracao-vagas',
+    suporta_edicao: true,
+    ordem: 13,
+    categoria: 'Processamento',
+  },
+  {
     key: 'usuarios',
     label: 'Usuários',
     path: '/administracao/usuarios',
@@ -329,6 +337,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     {
       menu_key: 'inscricao_movimentacao',
       menu_label: 'Inscrição para Processo de Movimentação',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 13,
+    },
+    {
+      menu_key: 'migracao_vagas',
+      menu_label: 'Migração de Vagas',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,

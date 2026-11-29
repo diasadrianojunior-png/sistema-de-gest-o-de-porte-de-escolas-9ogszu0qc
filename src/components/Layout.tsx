@@ -32,6 +32,7 @@ import {
   Link2,
   FileText,
   ClipboardCheck,
+  ArrowRightLeft,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -140,6 +141,7 @@ export default function Layout() {
     location.pathname.startsWith('/administracao') || isAuditoriaActive || isLimpezaBancoActive
   const isInscricaoMovimentacaoActive =
     location.pathname === '/processamento/inscricao-movimentacao'
+  const isMigracaoVagasActive = location.pathname === '/processamento/migracao-vagas'
   const isProcessamentoActive = location.pathname.startsWith('/processamento')
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
 
@@ -161,6 +163,7 @@ export default function Layout() {
   const canViewDistribuicao = canView('distribuicao')
   const canViewEditaisMovimentacao = canView('editais_movimentacao')
   const canViewInscricaoMovimentacao = canView('inscricao_movimentacao')
+  const canViewMigracaoVagas = canView('migracao_vagas')
 
   const canViewUsuarios = canView('usuarios')
   const canViewContasEmail = canView('contas_email')
@@ -189,7 +192,7 @@ export default function Layout() {
     canViewAuditoria ||
     canViewLimpezaBanco ||
     canViewVinculo
-  const showProcessamento = canViewInscricaoMovimentacao
+  const showProcessamento = canViewInscricaoMovimentacao || canViewMigracaoVagas
 
   // Conteúdo unificado da barra lateral (Sidebar)
   const renderSidebarContent = (isMobile = false) => {
@@ -1316,6 +1319,22 @@ export default function Layout() {
                               <span>Inscrição para Processo de Movimentação</span>
                             </NavLink>
                           )}
+                          {canViewMigracaoVagas && (
+                            <NavLink
+                              to="/processamento/migracao-vagas"
+                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isMigracaoVagasActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <ArrowRightLeft
+                                className={`w-4 h-4 shrink-0 ${isMigracaoVagasActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Migração de Vagas</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -1366,6 +1385,23 @@ export default function Layout() {
                               <span className="truncate">
                                 Inscrição para Processo de Movimentação
                               </span>
+                            </NavLink>
+                          )}
+                          {canViewMigracaoVagas && (
+                            <NavLink
+                              to="/processamento/migracao-vagas"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Migração de Vagas"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isMigracaoVagasActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <ArrowRightLeft
+                                className={`w-3.5 h-3.5 shrink-0 ${isMigracaoVagasActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Migração de Vagas</span>
                             </NavLink>
                           )}
                         </div>
@@ -1645,7 +1681,11 @@ export default function Layout() {
                   <span className="text-slate-600">Processamento</span>
                   <span className="mx-2 text-slate-300">/</span>
                   <span className="text-primary font-semibold">
-                    {isInscricaoMovimentacaoActive ? 'Inscrição para Processo de Movimentação' : ''}
+                    {isInscricaoMovimentacaoActive
+                      ? 'Inscrição para Processo de Movimentação'
+                      : isMigracaoVagasActive
+                        ? 'Migração de Vagas'
+                        : ''}
                   </span>
                 </>
               )}
