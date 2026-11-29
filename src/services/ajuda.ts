@@ -688,6 +688,51 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'editais_movimentacao',
+    titulo: 'Editais de Movimentação',
+    categoria: 'Cadastros Mestres',
+    path: '/cadastros-mestres/editais-movimentacao',
+    resumo:
+      'Cadastro dos Editais de Movimentação por Ano Letivo (identificador EDI-XXXX automático), com período de inscrição para Educação Especial e Geral, múltiplos Cargos e Arquivo Oficial em PDF indexado.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Cadastrar os editais de movimentação da rede, por Ano Letivo, com os períodos de inscrição (Educação Especial e Geral), os cargos contemplados e o arquivo oficial do edital.',
+          'Um mesmo edital pode contemplar vários Cargos (vínculo N:N com o módulo de Cargos).',
+        ],
+      },
+      {
+        titulo: 'Atributos',
+        itens: [
+          'Identificador do registro: gerado automaticamente pelo sistema na gravação (padrão EDI-0001, EDI-0002, ...), não é digitado nem editável.',
+          'Ano Letivo: obrigatório, selecionado no combobox padrão do sistema (o mesmo padrão das demais telas).',
+          'Número do Edital: obrigatório, digitado livremente pelo operador.',
+          'Inscrição para Educação Especial: Data de Início e Data de Término obrigatórias; o término nunca pode ser menor que o início.',
+          'Inscrição Geral: Data de Início e Data de Término obrigatórias; o término nunca pode ser menor que o início.',
+          'Cargo(s) do Edital: obrigatório, seleção MÚLTIPLA vinculada ao módulo de Cargos — um edital pode ter vários cargos.',
+          'Arquivo do Edital Oficial: aceita somente PDF, enviado para o armazenamento do sistema; o conteúdo do texto é indexado para pesquisa (até 25.000.000 de caracteres).',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'Validação dupla (tela e serviço): os dois pares de datas bloqueiam término menor que o início, com mensagem amigável, antes de gravar.',
+          'O seletor de Cargos depende do módulo Cargos: são ofertados os cargos cadastrados.',
+          'Quando o PDF não possui texto extraível, o arquivo fica marcado como "indexado sem leitor" e pode ser baixado normalmente.',
+          'Exclusão sempre com confirmação ao operador; a listagem é atualizada após excluir.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta.',
+          'Inclusões, alterações e exclusões são registradas na Auditoria, com os valores anteriores e novos (Ano Letivo, Número do Edital, datas e cargos) e quem/quando.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'usuarios',
     titulo: 'Usuários',
     categoria: 'Administração do Sistema',

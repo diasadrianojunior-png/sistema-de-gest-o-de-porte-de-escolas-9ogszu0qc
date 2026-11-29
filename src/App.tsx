@@ -27,6 +27,7 @@ import VinculaUsuarioUnidade from './pages/VinculaUsuarioUnidade'
 import CentralAjuda from './pages/CentralAjuda'
 import ExcedentesDistribuicao from './pages/ExcedentesDistribuicao'
 import Distribuicao from './pages/Distribuicao'
+import EditaisMovimentacao from './pages/EditaisMovimentacao'
 import { RouteGuard } from './components/RouteGuard'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
@@ -97,6 +98,14 @@ const App = () => (
               element={
                 <RouteGuard menuKey="distribuicao">
                   <Distribuicao />
+                </RouteGuard>
+              }
+            />
+            <Route
+              path="/cadastros-mestres/editais-movimentacao"
+              element={
+                <RouteGuard menuKey="editais_movimentacao">
+                  <EditaisMovimentacao />
                 </RouteGuard>
               }
             />

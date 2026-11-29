@@ -306,6 +306,7 @@ export type EntidadeAuditoria =
   | 'Vincula Usuário a Unidade Escolar'
   | 'Excedentes da Distribuição'
   | 'Distribuição'
+  | 'Editais de Movimentação'
   | 'Central de Ajuda'
 
 export type SistemaMenuKey =
@@ -329,6 +330,7 @@ export type SistemaMenuKey =
   | 'vinculo_usuario_unidade'
   | 'excedentes_distribuicao'
   | 'distribuicao'
+  | 'editais_movimentacao'
   | 'central_ajuda'
 
 export interface NivelPorte {

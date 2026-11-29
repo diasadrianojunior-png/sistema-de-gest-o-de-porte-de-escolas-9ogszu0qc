@@ -136,6 +136,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Cadastros Mestres',
   },
   {
+    key: 'editais_movimentacao',
+    label: 'Editais de Movimentação',
+    path: '/cadastros-mestres/editais-movimentacao',
+    suporta_edicao: true,
+    ordem: 11,
+    categoria: 'Cadastros Mestres',
+  },
+  {
     key: 'usuarios',
     label: 'Usuários',
     path: '/administracao/usuarios',
@@ -297,6 +305,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     {
       menu_key: 'distribuicao',
       menu_label: 'Distribuição',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 11,
+    },
+    {
+      menu_key: 'editais_movimentacao',
+      menu_label: 'Editais de Movimentação',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,

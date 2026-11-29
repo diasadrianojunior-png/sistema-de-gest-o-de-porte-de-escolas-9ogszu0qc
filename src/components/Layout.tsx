@@ -30,6 +30,7 @@ import {
   LifeBuoy,
   ListChecks,
   Link2,
+  FileText,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -96,6 +97,8 @@ export default function Layout() {
   const isPorteEscolaActive = location.pathname === '/cadastros-mestres/porte-escola'
   const isExcedentesActive = location.pathname === '/cadastros-mestres/excedentes-distribuicao'
   const isDistribuicaoActive = location.pathname === '/cadastros-mestres/distribuicao'
+  const isEditaisMovimentacaoActive =
+    location.pathname === '/cadastros-mestres/editais-movimentacao'
   const isConfigRhActive =
     location.pathname === '/cadastros-mestres/configuracao-rh' ||
     location.pathname === '/cadastros-apoio/configuracao-rh'
@@ -144,6 +147,7 @@ export default function Layout() {
   const canViewGeraListaVagasAbertas = canView('gera_lista_vagas_abertas')
   const canViewExcedentes = canView('excedentes_distribuicao')
   const canViewDistribuicao = canView('distribuicao')
+  const canViewEditaisMovimentacao = canView('editais_movimentacao')
 
   const canViewUsuarios = canView('usuarios')
   const canViewContasEmail = canView('contas_email')
@@ -162,7 +166,8 @@ export default function Layout() {
     canViewVagas ||
     canViewGeraListaVagasAbertas ||
     canViewExcedentes ||
-    canViewDistribuicao
+    canViewDistribuicao ||
+    canViewEditaisMovimentacao
   const showCadastrosApoio =
     canViewCargos || canViewFuncoes || canViewEtapas || canViewAnosSeries || canViewEspecializacoes
   const showAdministracao =
@@ -752,6 +757,22 @@ export default function Layout() {
                               <span>Distribuição</span>
                             </NavLink>
                           )}
+                          {canViewEditaisMovimentacao && (
+                            <NavLink
+                              to="/cadastros-mestres/editais-movimentacao"
+                              onClick={() => setMestresPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isEditaisMovimentacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <FileText
+                                className={`w-4 h-4 shrink-0 ${isEditaisMovimentacaoActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Editais de Movimentação</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -936,6 +957,23 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isDistribuicaoActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Distribuição</span>
+                            </NavLink>
+                          )}
+                          {canViewEditaisMovimentacao && (
+                            <NavLink
+                              to="/cadastros-mestres/editais-movimentacao"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Editais de Movimentação"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isEditaisMovimentacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <FileText
+                                className={`w-3.5 h-3.5 shrink-0 ${isEditaisMovimentacaoActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Editais de Movimentação</span>
                             </NavLink>
                           )}
                         </div>

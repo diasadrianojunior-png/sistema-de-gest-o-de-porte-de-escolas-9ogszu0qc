@@ -350,6 +350,7 @@ export default function Auditoria() {
                     Excedentes da Distribuição
                   </SelectItem>
                   <SelectItem value="Distribuição">Distribuição</SelectItem>
+                  <SelectItem value="Editais de Movimentação">Editais de Movimentação</SelectItem>
                   <SelectItem value="Usuários">Usuários</SelectItem>
                   <SelectItem value="Contas de E-mail">Contas de E-mail</SelectItem>
                   <SelectItem value="Permissões">Permissões de Acesso</SelectItem>
