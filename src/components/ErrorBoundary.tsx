@@ -8,6 +8,7 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   temErro: boolean
+  mensagemErro: string | null
 }
 
 /**
@@ -19,8 +20,8 @@ interface ErrorBoundaryState {
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { temErro: false }
 
-  static getDerivedStateFromError(): Partial<ErrorBoundaryState> {
-    return { temErro: true }
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
+    return { temErro: true, mensagemErro: error?.message || String(error) }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -41,6 +42,18 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               Algo deu errado ao abrir esta tela. Tente recarregar a página — se o problema
               persistir, volte ao Painel ou contate o Administrador do sistema.
             </p>
+            {/* Bloco de diagnóstico: a mensagem técnica fica visível na própria
+                tela de erro, sem depender do console do navegador (F12). */}
+            {this.state.mensagemErro && (
+              <details className="text-left mb-6 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
+                <summary className="cursor-pointer select-none px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">
+                  Detalhes técnicos
+                </summary>
+                <pre className="px-4 pb-3 pt-1 text-xs text-slate-700 whitespace-pre-wrap break-words font-mono">
+                  {this.state.mensagemErro}
+                </pre>
+              </details>
+            )}
             <div className="flex items-center justify-center gap-3">
               <Button
                 onClick={() => window.location.reload()}
