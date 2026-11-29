@@ -307,7 +307,22 @@ export type EntidadeAuditoria =
   | 'Excedentes da Distribuição'
   | 'Distribuição'
   | 'Editais de Movimentação'
+  | 'Inscrição para Processo de Movimentação'
   | 'Central de Ajuda'
+
+export type FaseInscricaoMovimentacao = 'educacao_especial' | 'geral'
+
+export interface InscricaoMovimentacao {
+  id: string
+  identificador: string
+  edital_id: string
+  user_id: string
+  fase: FaseInscricaoMovimentacao
+  concordou_termos: boolean
+  created_at: string
+  // Relações carregadas opcionalmente
+  edital?: EditalMovimentacao | null
+}
 
 export type SistemaMenuKey =
   | 'painel'
@@ -331,6 +346,7 @@ export type SistemaMenuKey =
   | 'excedentes_distribuicao'
   | 'distribuicao'
   | 'editais_movimentacao'
+  | 'inscricao_movimentacao'
   | 'central_ajuda'
 
 export interface NivelPorte {
