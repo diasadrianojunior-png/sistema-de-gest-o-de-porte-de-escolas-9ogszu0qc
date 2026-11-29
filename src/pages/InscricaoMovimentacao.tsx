@@ -191,8 +191,9 @@ export default function InscricaoMovimentacao() {
             <AlertDescription className="text-green-700">
               Sua inscrição foi registrada com o identificador{' '}
               <strong>{confirmada.identificador}</strong>. Guarde este número — ele é a confirmação
-              da sua inscrição no processo de movimentação. Um e-mail de confirmação foi disparado
-              para o seu e-mail cadastrado.
+              da sua inscrição no processo de movimentação. O envio do e-mail de confirmação para o
+              seu e-mail cadastrado foi disparado — se não puder ser entregue, um aviso será exibido
+              logo abaixo.
             </AlertDescription>
           </Alert>
         )}
