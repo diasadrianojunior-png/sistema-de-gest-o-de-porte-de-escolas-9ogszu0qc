@@ -15,6 +15,15 @@ import {
  *
  * Editais abertos: a data atual do sistema deve estar dentro do intervalo da
  * fase de inscrição (Educação Especial OU Geral) do edital.
+ *
+ * Sincronização com o Profissional: ao CONFIRMAR a inscrição, o atributo
+ * "Inscrição no Processo Seletivo" do profissional correspondente (card por
+ * ano letivo, tabela profissional_ano_inscricoes) é marcado como SIM para o
+ * Ano Letivo do edital; ao CANCELAR, volta a NÃO. A atualização é server-side
+ * (RPC sincronizar_inscricao_profissional, migração 20261203100000) — o
+ * profissional é localizado pelo e-mail do usuário logado, o mesmo vínculo do
+ * Primeiro Acesso. Sem profissional correspondente, o aviso é registrado na
+ * Auditoria e a inscrição NÃO falha.
  */
 
 const db = supabase as any
@@ -92,6 +101,152 @@ export async function listarEditaisAbertos(): Promise<EditalAberto[]> {
   return resultado
 }
 
+/** Resultado da sincronização do atributo no Profissional. */
+export interface SincronizacaoProfissionalResultado {
+  sincronizado: boolean
+  profissional_codigo: string | null
+  profissional_nome: string | null
+  /** Motivo quando sincronizado = false: sem profissional correspondente ou falha na chamada. */
+  motivo: 'profissional_nao_encontrado' | 'erro_chamada' | null
+}
+
+/**
+ * Sincroniza o atributo "Inscrição no Processo Seletivo" do Profissional
+ * correspondente ao usuário logado, para o Ano Letivo informado:
+ *  - inscrito = true  ao CONFIRMAR a inscrição (marca o atributo como SIM);
+ *  - inscrito = false ao CANCELAR a inscrição (retira o atributo).
+ *
+ * O RPC (SECURITY DEFINER) deriva o usuário de auth.uid() — o JWT vai
+ * automaticamente na chamada do client — e localiza o profissional pelo
+ * e-mail (auth.users / usuarios_sistema x profissionais.email_profissional).
+ * Nunca lança erro: se não houver profissional correspondente (ou falha de
+ * chamada), devolve null e o chamador registra o aviso na Auditoria — a
+ * inscrição em si NÃO é afetada.
+ */
+async function sincronizarInscricaoProfissional(
+  anoLetivo: number,
+  inscrito: boolean,
+): Promise<SincronizacaoProfissionalResultado | null> {
+  try {
+    const { data, error } = await db.rpc('sincronizar_inscricao_profissional', {
+      p_ano_letivo: anoLetivo,
+      p_inscrito: inscrito,
+    })
+
+    if (error) {
+      console.warn('Aviso: falha ao sincronizar inscrição no Profissional:', error)
+      return {
+        sincronizado: false,
+        profissional_codigo: null,
+        profissional_nome: null,
+        motivo: 'erro_chamada',
+      }
+    }
+
+    const linha = Array.isArray(data) ? data[0] : data
+    if (!linha || !linha.sincronizado) {
+      return {
+        sincronizado: false,
+        profissional_codigo: null,
+        profissional_nome: null,
+        motivo: 'profissional_nao_encontrado',
+      }
+    }
+
+    return {
+      sincronizado: true,
+      profissional_codigo: linha.profissional_codigo ?? null,
+      profissional_nome: linha.profissional_nome ?? null,
+      motivo: null,
+    }
+  } catch (e) {
+    console.warn('Aviso: exceção ao sincronizar inscrição no Profissional:', e)
+    return {
+      sincronizado: false,
+      profissional_codigo: null,
+      profissional_nome: null,
+      motivo: 'erro_chamada',
+    }
+  }
+}
+
+/**
+ * Registra na Auditoria a atualização (ou a impossibilidade) do atributo
+ * "Inscrição no Processo Seletivo" do Profissional:
+ *  - Atualizado  -> entidade "Profissionais", ação Edição, código PRO-XXXX;
+ *  - Sem correspondente -> entidade "Inscrição para Processo de Movimentação",
+ *    com aviso — a inscrição não é bloqueada nem desfeita.
+ */
+async function registrarAuditoriaSincronizacao(
+  resultado: SincronizacaoProfissionalResultado | null,
+  contexto: {
+    inscrito: boolean
+    acaoFluxo: 'confirmação' | 'cancelamento'
+    identificador: string
+    editalIdentificador: string
+    anoLetivo: number
+  },
+): Promise<void> {
+  const { inscrito, acaoFluxo, identificador, editalIdentificador, anoLetivo } = contexto
+  const rotuloValor = inscrito ? 'SIM (inscrito)' : 'NÃO (não inscrito)'
+
+  try {
+    if (resultado?.sincronizado && resultado.profissional_codigo) {
+      await registrarAuditoria({
+        entidade: 'Profissionais',
+        acao: 'Edição',
+        registro_codigo: resultado.profissional_codigo,
+        descricao:
+          `Atributo "Inscrição no Processo Seletivo" (Ano Letivo ${anoLetivo}) atualizado para ` +
+          `${rotuloValor} no Profissional ${resultado.profissional_codigo}` +
+          `${resultado.profissional_nome ? ` (${resultado.profissional_nome})` : ''} em decorrência ` +
+          `da ${acaoFluxo} da inscrição ${identificador} no edital ${editalIdentificador}.`,
+        detalhes: {
+          tipo_evento: 'sincronizacao_inscricao_profissional',
+          atributo: 'Inscrição no Processo Seletivo',
+          ano_letivo: anoLetivo,
+          valor_novo: inscrito,
+          profissional_codigo: resultado.profissional_codigo,
+          profissional_nome: resultado.profissional_nome,
+          inscricao_identificador: identificador,
+          edital_identificador: editalIdentificador,
+          origem_fluxo: acaoFluxo,
+        },
+      })
+    } else {
+      const motivo = resultado?.motivo || 'profissional_nao_encontrado'
+      const descricaoMotivo =
+        motivo === 'erro_chamada'
+          ? `a chamada ao servidor de sincronização FALHOU — o atributo "Inscrição no Processo ` +
+            `Seletivo" do Profissional não foi atualizado (verifique os logs do sistema).`
+          : `NÃO foi encontrado Profissional correspondente ao usuário logado (vínculo pelo ` +
+            `e-mail cadastrado) — o atributo "Inscrição no Processo Seletivo" do Profissional ` +
+            `não foi atualizado.`
+      await registrarAuditoria({
+        entidade: 'Inscrição para Processo de Movimentação',
+        acao: 'Edição',
+        registro_codigo: identificador,
+        descricao:
+          `Na ${acaoFluxo} da inscrição ${identificador} no edital ${editalIdentificador} ` +
+          `(Ano Letivo ${anoLetivo}), ${descricaoMotivo} A inscrição não foi afetada.`,
+        detalhes: {
+          tipo_evento: 'sincronizacao_inscricao_profissional',
+          atributo: 'Inscrição no Processo Seletivo',
+          sincronizado: false,
+          motivo,
+          ano_letivo: anoLetivo,
+          valor_desejado: inscrito,
+          inscricao_identificador: identificador,
+          edital_identificador: editalIdentificador,
+          origem_fluxo: acaoFluxo,
+        },
+      })
+    }
+  } catch (e) {
+    console.warn('Aviso: falha ao registrar auditoria da sincronização com o Profissional:', e)
+  }
+}
+
 /** Inscrições do usuário logado (para bloquear duplicidade com mensagem amigável). */
 export async function listarMinhasInscricoes(): Promise<InscricaoMovimentacao[]> {
   const { data: userData, error: erroUser } = await db.auth.getUser()
@@ -133,6 +288,9 @@ export async function listarMinhasInscricoes(): Promise<InscricaoMovimentacao[]>
 /**
  * Salva a inscrição do usuário logado no edital aberto escolhido.
  * Valida: edital ainda em fase aberta (data atual) e duplicidade.
+ * Após gravar, sincroniza o atributo "Inscrição no Processo Seletivo" no
+ * Profissional correspondente (inscrito = Sim no ano letivo do edital) e
+ * registra a atualização na Auditoria — sem falhar a inscrição.
  */
 export async function salvarInscricao(input: {
   edital: EditalAberto
@@ -213,6 +371,18 @@ export async function salvarInscricao(input: {
     },
   })
 
+  // Sincroniza o atributo "Inscrição no Processo Seletivo" do Profissional
+  // correspondente (marca como SIM para o Ano Letivo do edital). Falha ou
+  // ausência de profissional correspondente NÃO desfez nem bloqueia a inscrição.
+  const sincronizacao = await sincronizarInscricaoProfissional(input.edital.ano_letivo, true)
+  await registrarAuditoriaSincronizacao(sincronizacao, {
+    inscrito: true,
+    acaoFluxo: 'confirmação',
+    identificador: (data as any).identificador,
+    editalIdentificador: input.edital.identificador,
+    anoLetivo: input.edital.ano_letivo,
+  })
+
   return { id: (data as any).id, identificador: (data as any).identificador }
 }
 
@@ -271,6 +441,18 @@ export async function cancelarInscricao(input: {
       ano_letivo: input.edital.ano_letivo,
       fase: input.edital.fase_atual,
     },
+  })
+
+  // Sincroniza o atributo "Inscrição no Processo Seletivo" do Profissional
+  // correspondente (retira o atributo — NÃO — para o Ano Letivo do edital).
+  // Falha ou ausência de profissional correspondente NÃO desfaz o cancelamento.
+  const sincronizacao = await sincronizarInscricaoProfissional(input.edital.ano_letivo, false)
+  await registrarAuditoriaSincronizacao(sincronizacao, {
+    inscrito: false,
+    acaoFluxo: 'cancelamento',
+    identificador: input.inscricao.identificador,
+    editalIdentificador: input.edital.identificador,
+    anoLetivo: input.edital.ano_letivo,
   })
 }
 

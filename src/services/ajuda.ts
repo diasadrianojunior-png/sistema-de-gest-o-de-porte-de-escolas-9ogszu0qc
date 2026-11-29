@@ -742,7 +742,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     categoria: 'Processamento',
     path: '/processamento/inscricao-movimentacao',
     resumo:
-      'Inscrição do próprio usuário logado em Editais de Movimentação com inscrições abertas (Educação Especial ou Geral), com concordância com os termos do edital, confirmação na tela e possibilidade de CANCELAMENTO da própria inscrição enquanto o período estiver aberto.',
+      'Inscrição do próprio usuário logado em Editais de Movimentação com inscrições abertas (Educação Especial ou Geral), com concordância com os termos do edital, confirmação na tela, possibilidade de CANCELAMENTO da própria inscrição enquanto o período estiver aberto e SINCRONIZAÇÃO automática do atributo "Inscrição no Processo Seletivo" no módulo Profissional.',
     secoes: [
       {
         titulo: 'Objetivo',
@@ -761,6 +761,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Marque a opção "Concordo com os termos do edital" — o botão Confirmar Inscrição só fica habilitado após marcar a concordância.',
           'Ao confirmar, a inscrição é gravada com identificador INS-XXXX, exibida na tela imediatamente e registrada na Auditoria; em seguida o sistema VOLTA ao passo 1, permitindo escolher outro edital para uma nova inscrição.',
           'Após confirmar, o edital já inscrito continua na lista com a marcação "✓ Você já está inscrito neste edital.".',
+          'Ao confirmar, o atributo "Inscrição no Processo Seletivo" do Profissional correspondente é MARCADO como SIM para o Ano Letivo do edital (veja a seção "Sincronização com o módulo Profissional" abaixo).',
           'Enquanto o período de inscrição estiver aberto, o edital já inscrito oferece o botão "Cancelar Inscrição" (veja a seção "Cancelar a própria inscrição" abaixo).',
         ],
       },
@@ -774,6 +775,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Ao confirmar, a inscrição do PRÓPRIO usuário é excluída (a exclusão é sempre filtrada pelo usuário logado — nunca afeta inscrição de outra pessoa) e o cancelamento é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Cancelamento), citando o número INS-XXXX e o edital.',
           'Após cancelar, o edital volta a aparecer como "não inscrito" na lista (sem a marcação ✓) e pode ser inscrito novamente imediatamente, gerando um NOVO número INS-XXXX, enquanto o período estiver aberto.',
           'Ao cancelar, o sistema envia um E-MAIL DE CANCELAMENTO para o e-mail cadastrado do usuário logado (conta SMTP ativa do módulo Contas de E-mail), informando o número da inscrição cancelada, o edital e a fase.',
+          'Ao cancelar, o atributo "Inscrição no Processo Seletivo" do Profissional correspondente é RETIRADO (volta a NÃO) para o Ano Letivo do edital (veja a seção "Sincronização com o módulo Profissional" abaixo).',
         ],
       },
       {
@@ -783,6 +785,18 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'A fase de inscrição é revalidada no momento de salvar: se o período encerrou enquanto a tela estava aberta, a inscrição é recusada.',
           'Os editais disponíveis vêm do módulo Editais de Movimentação (Cadastros Mestres); um edital sem período aberto hoje não aparece na lista.',
           'A inscrição fica na listagem "Minhas inscrições" da própria tela, com edital, fase e data.',
+        ],
+      },
+      {
+        titulo: 'Sincronização com o módulo Profissional',
+        itens: [
+          'O cadastro de Profissionais possui o atributo "Inscrição no Processo Seletivo" por Ano Letivo (card "Inscrições no Processo Seletivo" no formulário do Profissional).',
+          'Ao CONFIRMAR uma inscrição, o sistema marca esse atributo como SIM no Profissional correspondente ao usuário logado, para o Ano Letivo do edital — a marcação passa a aparecer no módulo Profissional.',
+          'Ao CANCELAR a inscrição, o atributo volta a NÃO no Profissional correspondente, para o mesmo Ano Letivo do edital.',
+          'O Profissional correspondente é localizado pelo E-MAIL cadastrado do usuário logado (autenticação e/ou usuários do sistema) contra o e-mail do profissional — o MESMO vínculo usado no Primeiro Acesso (matrícula + e-mail + CPF).',
+          'Se nenhum Profissional corresponder ao usuário logado, a inscrição e o cancelamento funcionam normalmente e um AVISO é registrado na Auditoria; nenhum atributo é alterado.',
+          'A atualização do atributo é feita no servidor (RPC de sincronização), e o resultado — atualização feita ou aviso — é sempre registrado na Auditoria nas duas situações (confirmação e cancelamento).',
+          'Se o Profissional também for editado manualmente no módulo Profissional, o valor salvo lá prevalece: a sincronização acontece apenas no momento da confirmação e do cancelamento da inscrição.',
         ],
       },
       {
@@ -800,6 +814,8 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no novo grupo Processamento do Menu Principal.',
           'Cada inscrição confirmada é registrada na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Criação), com edital, fase e concordância com os termos.',
           'O cancelamento da própria inscrição também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Cancelamento), com o número INS-XXXX, o edital e a fase.',
+          'A atualização do atributo "Inscrição no Processo Seletivo" no Profissional também é registrada na Auditoria (entidade "Profissionais", ação Edição, com o código PRO-XXXX do profissional, o Ano Letivo e o valor novo — SIM na confirmação, NÃO no cancelamento).',
+          'Se nenhum Profissional corresponder ao usuário logado, um aviso é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Edição) e a inscrição/cancelamento segue normalmente.',
           'O envio do e-mail de confirmação também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação "Envio de E-mail de Confirmação"), com o status do envio (sucesso ou falha, com o motivo).',
           'O envio do e-mail de cancelamento segue o mesmo padrão, registrado na Auditoria com a ação "Envio de E-mail de Cancelamento" (sucesso ou falha, com o motivo).',
         ],
