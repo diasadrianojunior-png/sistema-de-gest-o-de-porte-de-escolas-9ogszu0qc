@@ -273,8 +273,11 @@ export default function EditaisMovimentacao() {
     }
   }
 
-  const rotuloArquivo = (r: EditalMovimentacao): string =>
-    r.arquivo_nome ? r.arquivo_nome : 'Nenhum arquivo anexado.'
+  // Aceita null: durante a animação de saída do modal de detalhe o state já
+  // pode estar null (Radix mantém o conteúdo montado), e editais sem arquivo
+  // anexado também chegam aqui sem nome.
+  const rotuloArquivo = (r: EditalMovimentacao | null): string =>
+    r?.arquivo_nome ? r.arquivo_nome : 'Nenhum arquivo anexado.'
 
   return (
     <div className="p-6 space-y-6">
@@ -657,12 +660,12 @@ export default function EditaisMovimentacao() {
                 <button
                   type="button"
                   className="text-blue-600 underline underline-offset-2 text-left"
-                  onClick={() => baixarArquivo(detalhe)}
+                  onClick={() => detalhe && baixarArquivo(detalhe)}
                 >
                   {detalhe.arquivo_nome}
                 </button>
               ) : (
-                <p className="text-slate-500">{rotuloArquivo(detalhe as EditalMovimentacao)}</p>
+                <p className="text-slate-500">{rotuloArquivo(detalhe)}</p>
               )}
             </div>
           </div>
