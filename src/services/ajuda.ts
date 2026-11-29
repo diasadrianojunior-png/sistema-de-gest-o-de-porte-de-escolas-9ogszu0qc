@@ -19,11 +19,12 @@ export interface AjudaModulo {
   secoes: AjudaSecao[]
 }
 
-/** Ordem/categorias espelham o Menu Principal (Painel → Apoio → Mestres → Administração → Central de Ajuda) */
+/** Ordem/categorias espelham o Menu Principal (Painel → Apoio → Mestres → Processamento → Administração → Central de Ajuda) */
 export const CATEGORIAS_MENU = [
   'Painel de Início',
   'Cadastros de Apoio',
   'Cadastros Mestres',
+  'Processamento',
   'Administração do Sistema',
   'Central de Ajuda',
 ] as const
@@ -731,6 +732,49 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta.',
           'Inclusões, alterações e exclusões são registradas na Auditoria, com os valores anteriores e novos (Ano Letivo, Número do Edital, datas e cargos) e quem/quando.',
+        ],
+      },
+    ],
+  },
+  {
+    menuKey: 'inscricao_movimentacao',
+    titulo: 'Inscrição para Processo de Movimentação',
+    categoria: 'Processamento',
+    path: '/processamento/inscricao-movimentacao',
+    resumo:
+      'Inscrição do próprio usuário logado em Editais de Movimentação com inscrições abertas (Educação Especial ou Geral), com concordância com os termos do edital e confirmação na tela.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Permitir que o usuário logado se inscreva em um Processo de Movimentação, escolhendo entre os editais com inscrições abertas.',
+          'A confirmação é feita na própria tela, com o número da inscrição (padrão INS-XXXX) — o sistema NÃO envia e-mail.',
+        ],
+      },
+      {
+        titulo: 'Como se inscrever',
+        itens: [
+          'Escolha o edital: a lista mostra SOMENTE os editais abertos na data de hoje (sistema), comparada com as datas de inscrição para Educação Especial e de inscrição Geral de cada edital.',
+          'Cada edital é apresentado com a fase aberta no momento (Inscrição — Educação Especial ou Inscrição Geral) e o ano letivo.',
+          'Ao escolher o edital, o sistema apresenta um LINK para abrir o arquivo PDF oficial do edital; abra-o e leia-o antes de confirmar.',
+          'Marque a opção "Concordo com os termos do edital" — o botão Confirmar Inscrição só fica habilitado após marcar a concordância.',
+          'Ao confirmar, a inscrição é gravada com identificador INS-XXXX, exibida na tela imediatamente e registrada na Auditoria.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'Um usuário só pode se inscrever UMA vez em cada edital (bloqueio no banco, com mensagem amigável na tela).',
+          'A fase de inscrição é revalidada no momento de salvar: se o período encerrou enquanto a tela estava aberta, a inscrição é recusada.',
+          'Os editais disponíveis vêm do módulo Editais de Movimentação (Cadastros Mestres); um edital sem período aberto hoje não aparece na lista.',
+          'A inscrição fica na listagem "Minhas inscrições" da própria tela, com edital, fase e data.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no novo grupo Processamento do Menu Principal.',
+          'Cada inscrição confirmada é registrada na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Criação), com edital, fase e concordância com os termos.',
         ],
       },
     ],

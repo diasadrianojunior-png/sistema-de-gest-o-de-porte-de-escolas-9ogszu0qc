@@ -31,6 +31,7 @@ import {
   ListChecks,
   Link2,
   FileText,
+  ClipboardCheck,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -60,11 +61,13 @@ export default function Layout() {
   const [cadastrosMestresExpanded, setCadastrosMestresExpanded] = useState(false)
   const [cadastrosApoioExpanded, setCadastrosApoioExpanded] = useState(false)
   const [administracaoExpanded, setAdministracaoExpanded] = useState(false)
+  const [processamentoExpanded, setProcessamentoExpanded] = useState(false)
 
   // Estados dos popovers quando a barra está recolhida
   const [mestresPopoverOpen, setMestresPopoverOpen] = useState(false)
   const [apoioPopoverOpen, setApoioPopoverOpen] = useState(false)
   const [administracaoPopoverOpen, setAdministracaoPopoverOpen] = useState(false)
+  const [processamentoPopoverOpen, setProcessamentoPopoverOpen] = useState(false)
 
   useEffect(() => {
     if (!loading && !user) {
@@ -135,6 +138,9 @@ export default function Layout() {
   const isVinculoActive = location.pathname === '/administracao/vinculo-usuario-unidade'
   const isAdministracaoActive =
     location.pathname.startsWith('/administracao') || isAuditoriaActive || isLimpezaBancoActive
+  const isInscricaoMovimentacaoActive =
+    location.pathname === '/processamento/inscricao-movimentacao'
+  const isProcessamentoActive = location.pathname.startsWith('/processamento')
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
 
   // Permissões de visualização por item de menu
@@ -154,6 +160,7 @@ export default function Layout() {
   const canViewExcedentes = canView('excedentes_distribuicao')
   const canViewDistribuicao = canView('distribuicao')
   const canViewEditaisMovimentacao = canView('editais_movimentacao')
+  const canViewInscricaoMovimentacao = canView('inscricao_movimentacao')
 
   const canViewUsuarios = canView('usuarios')
   const canViewContasEmail = canView('contas_email')
@@ -182,6 +189,7 @@ export default function Layout() {
     canViewAuditoria ||
     canViewLimpezaBanco ||
     canViewVinculo
+  const showProcessamento = canViewInscricaoMovimentacao
 
   // Conteúdo unificado da barra lateral (Sidebar)
   const renderSidebarContent = (isMobile = false) => {
@@ -1245,6 +1253,126 @@ export default function Layout() {
                     </div>
                   ))}
 
+                {/* Item 4.5: Processamento */}
+                {showProcessamento &&
+                  (collapsed ? (
+                    <Popover
+                      open={processamentoPopoverOpen}
+                      onOpenChange={setProcessamentoPopoverOpen}
+                    >
+                      <Tooltip open={processamentoPopoverOpen ? false : undefined}>
+                        <TooltipTrigger asChild>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Processamento"
+                              className={`flex items-center justify-center w-11 h-11 mx-auto rounded-lg transition-colors cursor-pointer outline-none ${
+                                isProcessamentoActive
+                                  ? 'bg-primary/10 text-primary shadow-xs ring-1 ring-primary/25'
+                                  : processamentoPopoverOpen
+                                    ? 'bg-slate-100 text-slate-900'
+                                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <ClipboardCheck
+                                className={`w-5 h-5 ${isProcessamentoActive ? 'text-primary' : 'text-slate-600'}`}
+                              />
+                            </button>
+                          </PopoverTrigger>
+                        </TooltipTrigger>
+                        <TooltipContent side="right" className="text-xs font-medium">
+                          Processamento
+                        </TooltipContent>
+                      </Tooltip>
+                      <PopoverContent
+                        side="right"
+                        align="start"
+                        sideOffset={12}
+                        className="w-64 p-2 rounded-xl shadow-lg border border-slate-200 bg-white"
+                      >
+                        <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1 flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-800 tracking-tight flex items-center gap-1.5">
+                            <ClipboardCheck className="w-3.5 h-3.5 text-primary" />
+                            Processamento
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-semibold uppercase">
+                            Menu
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          {canViewInscricaoMovimentacao && (
+                            <NavLink
+                              to="/processamento/inscricao-movimentacao"
+                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isInscricaoMovimentacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <ClipboardCheck
+                                className={`w-4 h-4 shrink-0 ${isInscricaoMovimentacaoActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Inscrição para Processo de Movimentação</span>
+                            </NavLink>
+                          )}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  ) : (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProcessamentoExpanded((prev) => !prev)
+                        }}
+                        title="Processamento"
+                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                          isProcessamentoActive
+                            ? 'text-primary font-semibold bg-primary/10'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <ClipboardCheck
+                            className={`w-5 h-5 shrink-0 ${isProcessamentoActive ? 'text-primary' : 'text-slate-500'}`}
+                          />
+                          <span className="truncate">Processamento</span>
+                        </div>
+                        {processamentoExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                        )}
+                      </button>
+
+                      {/* Submenu do Processamento */}
+                      {processamentoExpanded && (
+                        <div className="mt-1 ml-4 pl-3 border-l-2 border-slate-200 space-y-1 py-1">
+                          {canViewInscricaoMovimentacao && (
+                            <NavLink
+                              to="/processamento/inscricao-movimentacao"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Inscrição para Processo de Movimentação"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isInscricaoMovimentacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <ClipboardCheck
+                                className={`w-3.5 h-3.5 shrink-0 ${isInscricaoMovimentacaoActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">
+                                Inscrição para Processo de Movimentação
+                              </span>
+                            </NavLink>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
                 {/* Item 5: Central de Ajuda — sempre o ÚLTIMO item do Menu Principal */}
                 {canViewCentralAjuda &&
                   (collapsed ? (
@@ -1512,6 +1640,15 @@ export default function Layout() {
                   </span>
                 </>
               )}{' '}
+              {isProcessamentoActive && (
+                <>
+                  <span className="text-slate-600">Processamento</span>
+                  <span className="mx-2 text-slate-300">/</span>
+                  <span className="text-primary font-semibold">
+                    {isInscricaoMovimentacaoActive ? 'Inscrição para Processo de Movimentação' : ''}
+                  </span>
+                </>
+              )}
               {isCentralAjudaActive && (
                 <span className="text-slate-900 font-semibold">Central de Ajuda</span>
               )}

@@ -310,6 +310,23 @@ export type EntidadeAuditoria =
   | 'Inscrição para Processo de Movimentação'
   | 'Central de Ajuda'
 
+export interface EditalMovimentacao {
+  id: string
+  identificador: string
+  ano_letivo: number
+  numero_edital: string
+  data_inicio_inscricao_educacao_especial: string
+  data_termino_inscricao_educacao_especial: string
+  data_inicio_inscricao_geral: string
+  data_termino_inscricao_geral: string
+  arquivo_nome?: string | null
+  arquivo_path?: string | null
+  arquivo_tamanho_bytes?: number | null
+  created_at?: string
+  updated_at?: string
+  cargos?: Array<{ id: string; nome: string; codigo?: string | null }>
+}
+
 export type FaseInscricaoMovimentacao = 'educacao_especial' | 'geral'
 
 export interface InscricaoMovimentacao {

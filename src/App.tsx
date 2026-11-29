@@ -28,6 +28,7 @@ import CentralAjuda from './pages/CentralAjuda'
 import ExcedentesDistribuicao from './pages/ExcedentesDistribuicao'
 import Distribuicao from './pages/Distribuicao'
 import EditaisMovimentacao from './pages/EditaisMovimentacao'
+import InscricaoMovimentacao from './pages/InscricaoMovimentacao'
 import { RouteGuard } from './components/RouteGuard'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import NotFound from './pages/NotFound'
@@ -110,6 +111,14 @@ const App = () => (
                 element={
                   <RouteGuard menuKey="editais_movimentacao">
                     <EditaisMovimentacao />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/processamento/inscricao-movimentacao"
+                element={
+                  <RouteGuard menuKey="inscricao_movimentacao">
+                    <InscricaoMovimentacao />
                   </RouteGuard>
                 }
               />

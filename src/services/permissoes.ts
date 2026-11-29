@@ -144,6 +144,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Cadastros Mestres',
   },
   {
+    key: 'inscricao_movimentacao',
+    label: 'Inscrição para Processo de Movimentação',
+    path: '/processamento/inscricao-movimentacao',
+    suporta_edicao: true,
+    ordem: 13,
+    categoria: 'Processamento',
+  },
+  {
     key: 'usuarios',
     label: 'Usuários',
     path: '/administracao/usuarios',
@@ -317,6 +325,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
       pode_editar: true,
       suporta_edicao: true,
       ordem: 11,
+    },
+    {
+      menu_key: 'inscricao_movimentacao',
+      menu_label: 'Inscrição para Processo de Movimentação',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 13,
     },
     {
       menu_key: 'usuarios',
