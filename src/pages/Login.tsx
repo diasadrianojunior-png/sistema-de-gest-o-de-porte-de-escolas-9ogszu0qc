@@ -53,7 +53,13 @@ export default function Login() {
   // Um link de e-mail (recovery/invite) deve SEMPRE abrir o modal de nova senha,
   // mesmo quando o navegador já possui sessão salva. Detectado sincronamente na
   // montagem para vencer a corrida com o redirecionamento automático ao /painel.
-  const [ehLinkDefinirSenha] = useState(() => urlEhLinkDefinirSenha())
+  const [ehLinkDefinirSenha, setEhLinkDefinirSenha] = useState(() => urlEhLinkDefinirSenha())
+
+  // Quando o usuário conclui a definição de senha pelo link do e-mail, os
+  // parâmetros da URL são limpos e este flag libera o redirecionamento automático
+  // (que estava bloqueado por ehLinkDefinirSenha) — ele passa a observar as
+  // permissões e navega apenas quando a matriz resolver.
+  const [linkSenhaConcluido, setLinkSenhaConcluido] = useState(false)
 
   // Estado do modal "Esqueci minha senha"
   const [isForgotModalOpen, setIsForgotModalOpen] = useState(false)
@@ -86,6 +92,10 @@ export default function Login() {
    * Administrador/Operador com painel liberado seguem para o Painel de Início;
    * perfis restritos vão para o primeiro módulo com pode_ver=true; usuário sem
    * nenhum módulo liberado permanece na tela de espera amigável.
+   *
+   * IMPORTANTE: só deve ser chamada quando carregandoPermissoes for false —
+   * com a matriz ainda vazia, calcularDestinoPosLogin cairia no fallback
+   * "/painel" e deixaria perfis restritos presos na Permissão de Acesso.
    */
   const navegarParaDestinoPosLogin = (replace: boolean) => {
     const destino = calcularDestinoPosLogin(user, permissoes, isAdmin ? 'Administrador' : null)
@@ -310,14 +320,36 @@ export default function Login() {
   }, [])
 
   useEffect(() => {
-    // Só redireciona automaticamente para o painel se o modal de redefinição/criação
-    // de senha não estiver aberto e a URL não for um link de recovery/invite —
-    // nesse caso o usuário precisa definir a senha antes de entrar no sistema.
-    if (!loading && user && !isResetPasswordModalOpen && !ehLinkDefinirSenha) {
+    // Só redireciona automaticamente quando o modal de redefinição/criação de
+    // senha não estiver aberto e a URL não for (ou já não for) um link de
+    // recovery/invite — nesse caso o usuário precisa definir a senha antes de
+    // entrar no sistema. E NUNCA enquanto as permissões ainda estão carregando:
+    // com a matriz vazia o destino cairia no fallback /painel e deixaria perfis
+    // restritos (ex. Profissional Candidato) presos na tela "Permissão de
+    // Acesso Necessária". Este efeito também é quem conduz a navegação após o
+    // submit do login: observa permissoes/carregandoPermissoes e navega quando
+    // a matriz do perfil resolver.
+    if (
+      !loading &&
+      user &&
+      !carregandoPermissoes &&
+      !isResetPasswordModalOpen &&
+      !(ehLinkDefinirSenha && !linkSenhaConcluido)
+    ) {
       navegarParaDestinoPosLogin(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, loading, navigate, isResetPasswordModalOpen, ehLinkDefinirSenha, permissoes])
+  }, [
+    user,
+    loading,
+    navigate,
+    isResetPasswordModalOpen,
+    ehLinkDefinirSenha,
+    linkSenhaConcluido,
+    carregandoPermissoes,
+    permissoes,
+    isAdmin,
+  ])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -359,7 +391,11 @@ export default function Login() {
           })
           .catch((err) => console.warn('Falha no import do serviço de auditoria:', err))
 
-        navegarParaDestinoPosLogin(false)
+        // NÃO navega aqui: as permissões do perfil acabaram de começar a
+        // carregar e a matriz ainda está vazia — navegar agora cairia no
+        // fallback /painel. O efeito de redirecionamento automático observa
+        // permissoes/carregandoPermissoes e navega assim que a matriz resolver
+        // (Administrador incluído: vai ao Painel quando o perfil carregar).
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Erro inesperado durante o login.')
@@ -505,10 +541,13 @@ export default function Login() {
 
       setTimeout(() => {
         setIsResetPasswordModalOpen(false)
+        setEhLinkDefinirSenha(false)
+        setLinkSenhaConcluido(true)
         // Limpa qualquer parâmetro remanescente do link de e-mail para que o
-        // redirecionamento automático volte a funcionar normalmente.
+        // redirecionamento automático volte a funcionar normalmente. A
+        // navegação em si é feita pelo efeito de redirecionamento, que aguarda
+        // carregandoPermissoes=false para respeitar a matriz do perfil.
         window.history.replaceState({}, document.title, window.location.pathname)
-        navegarParaDestinoPosLogin(true)
       }, 1500)
     } catch (err: any) {
       setResetModalError(

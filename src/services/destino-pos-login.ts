@@ -45,6 +45,10 @@ export function calcularDestinoPosLogin(
   // Fallback de compatibilidade: Operador (ou usuário ainda não cadastrado em
   // usuarios_sistema) sem nenhuma permissão registrada continua indo ao Painel,
   // pois o canView padrão do sistema libera o painel para esse caso.
+  // ATENÇÃO: este fallback SÓ é seguro quando o carregamento da matriz já
+  // terminou (carregandoPermissoes=false) — os chamadores em Login.tsx nunca
+  // invocam esta função com a matriz vazia durante o loading; com o flag
+  // efetivo do use-auth, "matriz vazia" aqui significa carregamento concluído.
   if (permissoes.length === 0) {
     return { caminho: ROTA_PAINEL, ok: true }
   }

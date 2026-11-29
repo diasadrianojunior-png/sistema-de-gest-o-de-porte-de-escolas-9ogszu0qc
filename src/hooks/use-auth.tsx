@@ -48,6 +48,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null)
   const [permissoes, setPermissoes] = useState<PermissaoUsuario[]>([])
   const [carregandoPermissoes, setCarregandoPermissoes] = useState(true)
+  // id do usuário para o qual a matriz de permissões atual já foi resolvida.
+  // Serve para o flag derivado (mais abaixo) cobrir a corrida entre o user ser
+  // setado (onAuthStateChange) e o carregamento assíncrono começar/terminar:
+  // enquanto a matriz carregada não pertencer ao usuário logado, considera-se
+  // "carregando" — evita que telas naveguem com a matriz vazia do usuário
+  // anterior e caiam no fallback /painel (bug do Profissional Candidato).
+  const [permissoesResolvidasPara, setPermissoesResolvidasPara] = useState<string | null>(null)
 
   // Limite de tempo para o carregamento do perfil/permissões: se a consulta
   // ficar pendente sem erro (travar), o flag carregandoPermissoes precisa
@@ -59,6 +66,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!targetUser) {
       setPerfil(null)
       setPermissoes([])
+      setPermissoesResolvidasPara(null)
       setCarregandoPermissoes(false)
       return
     }
@@ -172,6 +180,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       console.warn('Exceção ao resolver permissões do usuário:', err)
     } finally {
       setCarregandoPermissoes(false)
+      // Marca que a matriz atual já pertence a este usuário (inclusive no caso
+      // do timer de segurança de 8s ter vencido com resultado null — o fluxo
+      // segue com a matriz vazia e o destino pós-login resolve normalmente).
+      setPermissoesResolvidasPara(targetUser.id)
     }
   }, [])
 
@@ -216,6 +228,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const isAdmin = perfil === 'Administrador'
   const isOperador = perfil === 'Operador'
+
+  // Flag EFETIVO de carregamento: além do carregamento assíncrono em si,
+  // considera "carregando" o intervalo entre o user mudar (login/ logout) e a
+  // matriz resolvida pertencer a ele. Sem isso, o efeito de redirecionamento do
+  // Login roda (efeitos do filho antes do pai) antes de carregarPerfilEPermissoes
+  // setar o flag interno, e navegaria com a matriz vazia para o fallback /painel.
+  const carregandoPermissoesEfetivo =
+    carregandoPermissoes || (Boolean(user) && permissoesResolvidasPara !== user.id)
 
   // Administrador pode ver e fazer tudo no sistema
   const canView = useCallback(
@@ -278,7 +298,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         canView,
         canEdit,
         permissoes,
-        carregandoPermissoes,
+        carregandoPermissoes: carregandoPermissoesEfetivo,
         refreshPermissoes,
       }}
     >
