@@ -417,7 +417,9 @@ export default function EditaisMovimentacao() {
             </DialogTitle>
             <DialogDescription>
               Todos os campos são obrigatórios. O término de cada inscrição não pode ser menor que o
-              início. É possível vincular mais de um cargo ao mesmo edital.
+              início, e o Início da Inscrição Geral deve ser posterior ao Término da Inscrição para
+              Educação Especial (o mesmo dia não é permitido). É possível vincular mais de um cargo
+              ao mesmo edital.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -503,6 +505,10 @@ export default function EditaisMovimentacao() {
             </div>
             <div className="rounded-md border p-3 space-y-3">
               <p className="text-sm font-medium">Inscrição Geral *</p>
+              <p className="text-xs text-slate-500">
+                A Data de Início deve ser posterior à Data de Término da Inscrição para Educação
+                Especial — o mesmo dia não é permitido.
+              </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="ed-inicio-geral">Data de Início</Label>

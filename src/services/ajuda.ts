@@ -710,6 +710,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Número do Edital: obrigatório, digitado livremente pelo operador.',
           'Inscrição para Educação Especial: Data de Início e Data de Término obrigatórias; o término nunca pode ser menor que o início.',
           'Inscrição Geral: Data de Início e Data de Término obrigatórias; o término nunca pode ser menor que o início.',
+          'Regra entre os períodos: a Data de Início da Inscrição Geral deve ser SEMPRE posterior à Data de Término da Inscrição para Educação Especial — nem mesmo o mesmo dia é permitido (valores iguais são bloqueados com mensagem explicativa).',
           'Cargo(s) do Edital: obrigatório, seleção MÚLTIPLA vinculada ao módulo de Cargos — um edital pode ter vários cargos.',
           'Arquivo do Edital Oficial: aceita somente PDF, enviado para o armazenamento do sistema; o conteúdo do texto é indexado para pesquisa (até 25.000.000 de caracteres).',
         ],
@@ -717,7 +718,9 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
       {
         titulo: 'Regras e dependências',
         itens: [
-          'Validação dupla (tela e serviço): os dois pares de datas bloqueiam término menor que o início, com mensagem amigável, antes de gravar.',
+          'Validação dupla (tela e serviço) com segunda barreira no banco (trigger): os dois pares de datas bloqueiam término menor que o início, com mensagem amigável, antes de gravar.',
+          'Regra estrita entre os períodos: o Início da Inscrição Geral precisa ser um dia posterior (ou mais) ao Término da Inscrição para Educação Especial — datas iguais são rejeitadas na tela, no serviço e no banco, antes de gravar.',
+          'Arquivo oficial: se o envio do PDF falhar, o edital NÃO fica salvo pela metade — o erro é mostrado ao operador e nada é gravado sem o arquivo (ou a gravação é revertida).',
           'O seletor de Cargos depende do módulo Cargos: são ofertados os cargos cadastrados.',
           'Quando o PDF não possui texto extraível, o arquivo fica marcado como "indexado sem leitor" e pode ser baixado normalmente.',
           'Exclusão sempre com confirmação ao operador; a listagem é atualizada após excluir.',

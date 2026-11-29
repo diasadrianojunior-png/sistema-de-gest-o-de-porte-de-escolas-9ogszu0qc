@@ -112,6 +112,14 @@ export function validarEdital(input: Partial<SalvarEditalInput>): string | null 
   if ((input.data_termino_inscricao_geral ?? '') < (input.data_inicio_inscricao_geral ?? '')) {
     return 'Data de Término da Inscrição Geral não pode ser menor que a Data de Início.'
   }
+  // Regra estrita: o Início da Inscrição Geral deve ser SEMPRE posterior ao
+  // Término da Inscrição para Educação Especial — nem o mesmo dia é permitido.
+  if (
+    (input.data_inicio_inscricao_geral ?? '') <=
+    (input.data_termino_inscricao_educacao_especial ?? '')
+  ) {
+    return 'A Data de Início da Inscrição Geral deve ser posterior à Data de Término da Inscrição para Educação Especial — insira o dia seguinte ou uma data mais distante; o mesmo dia não é permitido.'
+  }
   if (!input.cargo_ids || input.cargo_ids.length === 0) {
     return 'Selecione ao menos um Cargo do Edital.'
   }
@@ -197,6 +205,43 @@ export async function getEditalPorId(id: string): Promise<EditalCarregado | null
       .map((v: any) => v?.cargo_id)
       .filter(Boolean),
   } as EditalCarregado
+}
+
+/**
+ * Sobe o PDF do edital para o bucket privado. Falha no upload lança erro
+ * amigável — o chamador NÃO grava o registro sem o arquivo (nada fica salvo
+ * parcialmente sem o usuário saber).
+ */
+async function subirArquivoEdital(
+  file: File,
+  editalId: string,
+): Promise<{
+  nomeArquivo: string
+  tamanhoBytes: number
+  caminho: string
+  texto: string
+  leitorIndisponivel: boolean
+}> {
+  await garantirBucketEditais()
+
+  const sanitizado = file.name.replace(/[^\w.\-() ]+/g, '_')
+  const caminho = `edital-${editalId}/${Date.now()}_${sanitizado}`
+  const { error: erroUpload } = await supabase.storage.from(NOME_BUCKET).upload(caminho, file, {
+    cacheControl: '3600',
+    upsert: false,
+    contentType: file.type,
+  })
+  if (erroUpload) {
+    const motivo = erroUpload.message || 'falha desconhecida no armazenamento'
+    throw new Error(
+      `Não foi possível enviar o arquivo "${file.name}" para o armazenamento (${motivo}). ` +
+        'O edital NÃO foi salvo — verifique o arquivo e tente novamente.',
+    )
+  }
+
+  const texto = await extrairTextoEdital(file)
+  const leitorIndisponivel = texto.length === 0 && (await leitorPdfIndisponivel())
+  return { nomeArquivo: file.name, tamanhoBytes: file.size, caminho, texto, leitorIndisponivel }
 }
 
 /** Garante que o bucket privado de editais exista (idempotente). */
@@ -343,21 +388,89 @@ export async function salvarEditalMovimentacao(input: SalvarEditalInput): Promis
     data_termino_inscricao_geral: input.data_termino_inscricao_geral,
   }
 
+  // Arquivo do Edital Oficial validado ANTES de qualquer gravação: nada é
+  // salvo com arquivo inválido.
+  if (input.arquivo) {
+    const erroArquivo = validarArquivoEdital(input.arquivo)
+    if (erroArquivo) throw new Error(erroArquivo)
+  }
+
   let editalId = input.id
   let identificador = ''
   let anterior: EditalCarregado | null = null
+  let upload: Awaited<ReturnType<typeof subirArquivoEdital>> | null = null
 
   if (editalId) {
     anterior = await getEditalPorId(editalId)
     if (!anterior) throw new Error('Edital não encontrado para edição.')
+
+    // Edição: o upload acontece ANTES do update — se o upload falhar, o
+    // registro existente permanece intacto (nada é salvo sem o arquivo).
+    if (input.arquivo) {
+      upload = await subirArquivoEdital(input.arquivo, editalId)
+    }
+
     identificador = anterior.identificador
-    const { error } = await db.from(TABELA).update(payload).eq('id', editalId)
-    if (error) throw new Error(error.message || 'Não foi possível atualizar o edital.')
+    const { error } = await db
+      .from(TABELA)
+      .update({
+        ...payload,
+        ...(upload
+          ? {
+              arquivo_nome: upload.nomeArquivo,
+              arquivo_path: upload.caminho,
+              arquivo_tamanho_bytes: upload.tamanhoBytes,
+            }
+          : {}),
+      })
+      .eq('id', editalId)
+    if (error) {
+      if (upload) {
+        // Reverte o upload órfão (best-effort): o registro não recebeu o arquivo
+        try {
+          await supabase.storage.from(NOME_BUCKET).remove([upload.caminho])
+        } catch {
+          // best-effort
+        }
+      }
+      throw new Error(error.message || 'Não foi possível atualizar o edital.')
+    }
   } else {
     const { data, error } = await db.from(TABELA).insert(payload).select('*').single()
     if (error) throw new Error(error.message || 'Não foi possível criar o edital.')
     editalId = (data as any).id
     identificador = (data as any).identificador
+
+    // Criação: o upload acontece DEPOIS do insert — se falhar, o edital recém-
+    // criado é removido, para nunca ficar salvo sem o arquivo o usuário sabe.
+    if (input.arquivo) {
+      try {
+        upload = await subirArquivoEdital(input.arquivo, editalId)
+      } catch (e) {
+        await db.from(TABELA).delete().eq('id', editalId)
+        throw e
+      }
+      const { error: erroUpdateArquivo } = await db
+        .from(TABELA)
+        .update({
+          arquivo_nome: upload.nomeArquivo,
+          arquivo_path: upload.caminho,
+          arquivo_tamanho_bytes: upload.tamanhoBytes,
+        })
+        .eq('id', editalId)
+      if (erroUpdateArquivo) {
+        await db.from(TABELA).delete().eq('id', editalId)
+        try {
+          await supabase.storage.from(NOME_BUCKET).remove([upload.caminho])
+        } catch {
+          // best-effort
+        }
+        throw new Error(
+          erroUpdateArquivo.message ||
+            'Não foi possível registrar o arquivo do edital. O edital não foi salvo.',
+        )
+      }
+    }
   }
 
   // Cargos (N:N): reescreve o conjunto completo do edital
@@ -366,6 +479,18 @@ export async function salvarEditalMovimentacao(input: SalvarEditalInput): Promis
     { onConflict: 'edital_id,cargo_id', ignoreDuplicates: false },
   )
   if (erroCargos) {
+    if (!input.id) {
+      // Reverte a criação (registro + arquivo + índice): nada fica pela metade
+      if (upload) {
+        await desindexarEdital(upload.caminho, { identificador, motivo: 'removido' })
+        try {
+          await supabase.storage.from(NOME_BUCKET).remove([upload.caminho])
+        } catch {
+          // best-effort
+        }
+      }
+      await db.from(TABELA).delete().eq('id', editalId)
+    }
     throw new Error(erroCargos.message || 'Não foi possível vincular os cargos do edital.')
   }
 
@@ -377,60 +502,26 @@ export async function salvarEditalMovimentacao(input: SalvarEditalInput): Promis
     await db.from(TABELA_CARGOS).delete().eq('edital_id', editalId).in('cargo_id', idsRemover)
   }
 
-  // Arquivo do Edital Oficial (PDF): upload + indexação + auditoria
-  if (input.arquivo) {
-    const erroArquivo = validarArquivoEdital(input.arquivo)
-    if (erroArquivo) throw new Error(erroArquivo)
-
-    await garantirBucketEditais()
-
-    // Substituição: remove o anterior (bucket + índice) antes de subir o novo
-    if (anterior?.arquivo_path) {
-      await desindexarEdital(anterior.arquivo_path, { identificador, motivo: 'substituído' })
-      try {
-        await supabase.storage.from(NOME_BUCKET).remove([anterior.arquivo_path])
-      } catch {
-        // best-effort
-      }
+  // Substituição de arquivo: o anterior sai do índice e do bucket somente
+  // DEPOIS que o novo está gravado com sucesso.
+  if (upload && anterior?.arquivo_path) {
+    await desindexarEdital(anterior.arquivo_path, { identificador, motivo: 'substituído' })
+    try {
+      await supabase.storage.from(NOME_BUCKET).remove([anterior.arquivo_path])
+    } catch {
+      // best-effort
     }
+  }
 
-    const sanitizado = input.arquivo.name.replace(/[^\w.\-() ]+/g, '_')
-    const caminho = `edital-${editalId}/${Date.now()}_${sanitizado}`
-    const { error: erroUpload } = await supabase.storage
-      .from(NOME_BUCKET)
-      .upload(caminho, input.arquivo, {
-        cacheControl: '3600',
-        upsert: false,
-        contentType: input.arquivo.type,
-      })
-    if (erroUpload) {
-      throw new Error(erroUpload.message || 'Falha no upload do Arquivo do Edital Oficial.')
-    }
-
-    const texto = await extrairTextoEdital(input.arquivo)
-    const leitorIndisponivel = texto.length === 0 && (await leitorPdfIndisponivel())
-
-    const { error: erroUpdateArquivo } = await db
-      .from(TABELA)
-      .update({
-        arquivo_nome: input.arquivo.name,
-        arquivo_path: caminho,
-        arquivo_tamanho_bytes: input.arquivo.size,
-      })
-      .eq('id', editalId)
-    if (erroUpdateArquivo) {
-      throw new Error(
-        erroUpdateArquivo.message || 'Não foi possível registrar o arquivo do edital.',
-      )
-    }
-
+  // Indexação do texto do PDF (com auditoria do evento de indexação)
+  if (upload) {
     await indexarEdital({
       editalId,
       identificador,
-      nomeArquivo: input.arquivo.name,
-      caminho,
-      texto,
-      leitorIndisponivel,
+      nomeArquivo: upload.nomeArquivo,
+      caminho: upload.caminho,
+      texto: upload.texto,
+      leitorIndisponivel: upload.leitorIndisponivel,
     })
   }
 
