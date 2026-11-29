@@ -26,7 +26,18 @@ export function calcularDestinoPosLogin(
   _user: User | null,
   permissoes: PermissaoUsuario[],
   perfil: 'Administrador' | null,
+  opcoes?: {
+    /** true quando a matriz de permissões ainda está carregando — força a espera */ carregando?: boolean
+  },
 ): DestinoPosLogin {
+  // Blindagem: enquanto a matriz de permissões do usuário logado não tiver sido
+  // resolvida no banco, NUNCA há destino seguro — nem o fallback /painel. O
+  // chamador em Login.tsx não navega quando ok=false, então devolvemos ok=false
+  // para que a tela de login permaneça em espera até a matriz resolver.
+  if (opcoes?.carregando) {
+    return { caminho: ROTA_PAINEL, ok: false }
+  }
+
   if (perfil === 'Administrador') {
     return { caminho: ROTA_PAINEL, ok: true }
   }

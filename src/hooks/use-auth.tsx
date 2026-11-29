@@ -209,6 +209,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // Atualiza perfil e permissões quando o usuário muda
   useEffect(() => {
     if (user) {
+      // A matriz antiga (do usuário anterior) NUNCA pode ser reaproveitada: até
+      // o carregamento do usuário atual terminar, o flag derivado
+      // (permissoesResolvidasPara !== user.id) mantém carregandoPermissoes=true.
+      // Zeramos a matriz aqui para que nenhum consumidor leia dados obsoletos.
+      setPermissoes([])
       carregarPerfilEPermissoes(user)
     } else {
       setPerfil(null)
@@ -217,6 +222,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // se permanecer true, a RouteGuard nunca sai de "Carregando permissões…"
       // e o usuário fica em tela branca em vez de ser levado ao login.
       setCarregandoPermissoes(false)
+      // CRÍTICO: marca que NENHUM usuário tem a matriz resolvida. Sem isto, ao
+      // logar de novo nesta aba o flag derivado (permissoesResolvidasPara !==
+      // user.id) já nasce false para o usuário novo enquanto a matriz dele ainda
+      // não começou a carregar — a corrida volta ao login normal e o efeito do
+      // Login navega com a matriz vazia para o fallback /painel (bug intermitente
+      // do Profissional Candidato).
+      setPermissoesResolvidasPara(null)
     }
   }, [user, carregarPerfilEPermissoes])
 

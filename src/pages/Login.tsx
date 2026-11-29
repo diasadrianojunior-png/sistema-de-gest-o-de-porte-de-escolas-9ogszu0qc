@@ -98,12 +98,19 @@ export default function Login() {
    * "/painel" e deixaria perfis restritos presos na Permissão de Acesso.
    */
   const navegarParaDestinoPosLogin = (replace: boolean) => {
-    const destino = calcularDestinoPosLogin(user, permissoes, isAdmin ? 'Administrador' : null)
+    // Blindagem dupla: mesmo que um chamador ignore o flag carregandoPermissoes,
+    // a própria função de destino devolve ok=false enquanto a matriz não
+    // resolveu — a navegação com matriz vazia (e o fallback /painel) fica
+    // impossível por construção.
+    const destino = calcularDestinoPosLogin(user, permissoes, isAdmin ? 'Administrador' : null, {
+      carregando: carregandoPermissoes,
+    })
     if (destino.ok) {
       navigate(destino.caminho, { replace })
     }
-    // Quando destino.ok é false, o usuário sem módulos liberados permanece no
-    // Login, que exibe o AvisoSemModulosLiberados (orientação amigável).
+    // Quando destino.ok é false (carregando ou sem módulos liberados), o usuário
+    // permanece no Login, que exibe a espera — ou o AvisoSemModulosLiberados
+    // (orientação amigável) quando a matriz já resolveu vazia.
   }
 
   // Usuário já autenticado cujo perfil ainda não tem nenhum módulo liberado:
@@ -112,7 +119,7 @@ export default function Login() {
   // aviso amigável (AvisoSemModulosLiberados) — sem erro técnico, sem beco.
   const usuarioPendenteModulos =
     Boolean(user) && !loading && !carregandoPermissoes && perfil !== 'Administrador'
-      ? !calcularDestinoPosLogin(user, permissoes, null).ok
+      ? !calcularDestinoPosLogin(user, permissoes, null, { carregando: carregandoPermissoes }).ok
       : false
 
   // Tratamento de tokens de autenticação (convite, recuperação, confirmação de e-mail)
@@ -329,6 +336,9 @@ export default function Login() {
     // Acesso Necessária". Este efeito também é quem conduz a navegação após o
     // submit do login: observa permissoes/carregandoPermissoes e navega quando
     // a matriz do perfil resolver.
+    // Guarda principal: nunca navega enquanto as permissões ainda carregam.
+    // A blindagem secundária está dentro de navegarParaDestinoPosLogin /
+    // calcularDestinoPosLogin (ok=false com carregando=true).
     if (
       !loading &&
       user &&
