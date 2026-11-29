@@ -216,6 +216,74 @@ export async function salvarInscricao(input: {
   return { id: (data as any).id, identificador: (data as any).identificador }
 }
 
+export interface ResultadoEnvioEmail {
+  sucesso: boolean
+  mensagem: string
+}
+
+/**
+ * Dispara o e-mail de confirmação da inscrição pela edge function `enviar-email`.
+ *
+ * A edge function exige o JWT do usuário logado, envia SOMENTE para o e-mail do
+ * próprio usuário autenticado (nunca um destinatário vindo do payload) e usa a
+ * conta SMTP ativa do módulo Contas de E-mail. Se falhar (ou não haver conta
+ * ativa), retorna { sucesso: false } com mensagem amigável — a inscrição já foi
+ * salva e NÃO é afetada.
+ */
+export async function enviarEmailConfirmacaoInscricao(payload: {
+  identificador: string
+  edital_identificador: string
+  numero_edital: string
+  ano_letivo: string | number
+  fase: string
+}): Promise<ResultadoEnvioEmail> {
+  try {
+    const { data: sessao, error: erroSessao } = await db.auth.getSession()
+    const token = sessao?.session?.access_token
+    if (erroSessao || !token) {
+      return {
+        sucesso: false,
+        mensagem:
+          'Inscrição confirmada! Porém o e-mail de confirmação não pôde ser enviado ' +
+          '(sessão expirada — faça login novamente).',
+      }
+    }
+
+    const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/enviar-email`
+    const resposta = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+
+    const corpo: any = await resposta.json().catch(() => ({}))
+
+    if (!resposta.ok || !corpo?.success) {
+      console.warn('Falha ao enviar e-mail de confirmação:', resposta.status, corpo)
+      return {
+        sucesso: false,
+        mensagem:
+          corpo?.error ||
+          'Inscrição confirmada! Porém o e-mail de confirmação não pôde ser enviado ' +
+            '(verifique a conta de e-mail ativa no módulo Contas de E-mail).',
+      }
+    }
+
+    return { sucesso: true, mensagem: corpo?.message || 'E-mail de confirmação enviado.' }
+  } catch (e) {
+    console.warn('Exceção ao disparar e-mail de confirmação:', e)
+    return {
+      sucesso: false,
+      mensagem:
+        'Inscrição confirmada! Porém o e-mail de confirmação não pôde ser enviado ' +
+        '(verifique a conta de e-mail ativa no módulo Contas de E-mail).',
+    }
+  }
+}
+
 /** Download do PDF do edital a partir do bucket privado (mesmo mecanismo dos Editais). */
 export async function baixarArquivoEditalAberto(edital: EditalAberto): Promise<void> {
   if (!edital.arquivo_path) return

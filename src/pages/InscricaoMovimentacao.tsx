@@ -13,6 +13,7 @@ import {
   listarMinhasInscricoes,
   rotuloFase,
   salvarInscricao,
+  enviarEmailConfirmacaoInscricao,
 } from '@/services/inscricoes-movimentacao'
 import type { InscricaoMovimentacao } from '@/types/gestao-escolar'
 
@@ -20,8 +21,14 @@ import type { InscricaoMovimentacao } from '@/types/gestao-escolar'
  * Inscrição para Processo de Movimentação (grupo Processamento).
  * O usuário escolhe um edital ABERTO (data atual dentro do período de inscrição
  * para Educação Especial ou Geral), acessa o PDF pelo link, concorda com os
- * termos (checkbox) e confirma — a inscrição é salva com identificador INS-XXXX
- * e a confirmação aparece NA TELA (sem envio de e-mail, decisão do usuário).
+ * termos (checkbox) e confirma — a inscrição é salva com identificador INS-XXXX,
+ * o e-mail de confirmação é disparado de forma assíncrona (via conta SMTP ativa
+ * do módulo Contas de E-mail) e o sistema VOLTA ao passo 1, permitindo nova
+ * inscrição em outro edital.
+ *
+ * O edital selecionado e o passo atual são persistidos em sessionStorage: se o
+ * usuário abrir o PDF em outra aba e voltar (com remontagem do componente), a
+ * tela permanece no passo 2 com o edital escolhido.
  */
 
 const dataBonita = (iso: string | null | undefined): string => {
@@ -29,6 +36,9 @@ const dataBonita = (iso: string | null | undefined): string => {
   const [ano, mes, dia] = iso.split('-')
   return dia && mes && ano ? `${dia}/${mes}/${ano}` : iso
 }
+
+const CHAVE_PASSO = 'inscricao-movimentacao:passo'
+const CHAVE_EDITAL_ID = 'inscricao-movimentacao:edital-id'
 
 export default function InscricaoMovimentacao() {
   const { toast } = useToast()
@@ -39,6 +49,7 @@ export default function InscricaoMovimentacao() {
   const [concordou, setConcordou] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [confirmada, setConfirmada] = useState<{ identificador: string } | null>(null)
+  const [avisoEmail, setAvisoEmail] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
 
   const inscricaoExistente = useMemo(() => {
@@ -56,6 +67,20 @@ export default function InscricaoMovimentacao() {
       ])
       setEditais(abertos)
       setInscricoes(minhas)
+
+      // Restaura o passo e o edital escolhido (retorno de outra aba, ex. PDF do edital)
+      const passoSalvo = sessionStorage.getItem(CHAVE_PASSO)
+      const editalSalvoId = sessionStorage.getItem(CHAVE_EDITAL_ID)
+      if (passoSalvo === '2' && editalSalvoId) {
+        const editalRestaurado = abertos.find((e) => e.id === editalSalvoId) ?? null
+        if (editalRestaurado) {
+          setEditalSelecionado(editalRestaurado)
+        } else {
+          // O edital salvo não está mais aberto — volta ao passo 1
+          sessionStorage.removeItem(CHAVE_PASSO)
+          sessionStorage.removeItem(CHAVE_EDITAL_ID)
+        }
+      }
     } catch (e) {
       console.error('Erro ao carregar editais abertos:', e)
       setErro('Não foi possível carregar os editais abertos. Tente novamente mais tarde.')
@@ -66,25 +91,62 @@ export default function InscricaoMovimentacao() {
 
   useEffect(() => {
     carregar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const selecionarEdital = (edital: EditalAberto | null) => {
     setEditalSelecionado(edital)
     setConcordou(false)
     setConfirmada(null)
+    setAvisoEmail(null)
+    if (edital) {
+      sessionStorage.setItem(CHAVE_PASSO, '2')
+      sessionStorage.setItem(CHAVE_EDITAL_ID, edital.id)
+    } else {
+      sessionStorage.removeItem(CHAVE_PASSO)
+      sessionStorage.removeItem(CHAVE_EDITAL_ID)
+    }
   }
 
   const confirmarInscricao = async () => {
     if (!editalSelecionado || !concordou || salvando) return
+    const edital = editalSelecionado
     setSalvando(true)
     setErro(null)
     try {
       const resultado = await salvarInscricao({
-        edital: editalSelecionado,
-        fase: editalSelecionado.fase_atual,
+        edital,
+        fase: edital.fase_atual,
       })
+
+      // A inscrição foi salva — volta ao PASSO 1 para permitir nova inscrição
+      // em outro edital. A lista de inscrições é atualizada para o edital
+      // aparecer marcado como "✓ Você já está inscrito neste edital."
       setConfirmada({ identificador: resultado.identificador })
-      const [, minhas] = await Promise.all([Promise.resolve(), listarMinhasInscricoes()])
+      selecionarEdital(null)
+
+      // E-mail de confirmação: disparo ASSÍNCRONO — não trava a confirmação na
+      // tela e a inscrição permanece salva mesmo se o envio falhar.
+      void enviarEmailConfirmacaoInscricao({
+        identificador: resultado.identificador,
+        edital_identificador: edital.identificador,
+        numero_edital: edital.numero_edital,
+        ano_letivo: edital.ano_letivo,
+        fase: rotuloFase(edital.fase_atual),
+      })
+        .then((envio) => {
+          if (!envio.sucesso) {
+            setAvisoEmail(envio.mensagem)
+          }
+        })
+        .catch(() => {
+          setAvisoEmail(
+            'Inscrição confirmada! Porém o e-mail de confirmação não pôde ser enviado ' +
+              '(verifique a conta de e-mail ativa no módulo Contas de E-mail).',
+          )
+        })
+
+      const minhas = await listarMinhasInscricoes()
       setInscricoes(minhas)
       toast({
         title: 'Inscrição realizada',
@@ -129,8 +191,16 @@ export default function InscricaoMovimentacao() {
             <AlertDescription className="text-green-700">
               Sua inscrição foi registrada com o identificador{' '}
               <strong>{confirmada.identificador}</strong>. Guarde este número — ele é a confirmação
-              da sua inscrição no processo de movimentação. Não será enviado e-mail.
+              da sua inscrição no processo de movimentação. Um e-mail de confirmação foi disparado
+              para o seu e-mail cadastrado.
             </AlertDescription>
+          </Alert>
+        )}
+
+        {avisoEmail && (
+          <Alert className="border-amber-200 bg-amber-50">
+            <AlertTitle className="text-amber-800">Aviso sobre o e-mail de confirmação</AlertTitle>
+            <AlertDescription className="text-amber-800">{avisoEmail}</AlertDescription>
           </Alert>
         )}
 

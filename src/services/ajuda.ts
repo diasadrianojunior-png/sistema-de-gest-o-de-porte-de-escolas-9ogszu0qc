@@ -748,7 +748,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         titulo: 'Objetivo',
         itens: [
           'Permitir que o usuário logado se inscreva em um Processo de Movimentação, escolhendo entre os editais com inscrições abertas.',
-          'A confirmação é feita na própria tela, com o número da inscrição (padrão INS-XXXX) — o sistema NÃO envia e-mail.',
+          'A confirmação é feita na própria tela, com o número da inscrição (padrão INS-XXXX) e envio automático de e-mail de confirmação para o e-mail cadastrado do usuário (conta SMTP ativa do módulo Contas de E-mail).',
         ],
       },
       {
@@ -757,8 +757,10 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Escolha o edital: a lista mostra SOMENTE os editais abertos na data de hoje (sistema), comparada com as datas de inscrição para Educação Especial e de inscrição Geral de cada edital.',
           'Cada edital é apresentado com a fase aberta no momento (Inscrição — Educação Especial ou Inscrição Geral) e o ano letivo.',
           'Ao escolher o edital, o sistema apresenta um LINK para abrir o arquivo PDF oficial do edital; abra-o e leia-o antes de confirmar.',
+          'O arquivo abre em outra aba do navegador: ao voltar para a aba do sistema, a tela PERMANECE no passo 2, com o edital selecionado e o campo de concordância — não é preciso escolher o edital novamente.',
           'Marque a opção "Concordo com os termos do edital" — o botão Confirmar Inscrição só fica habilitado após marcar a concordância.',
-          'Ao confirmar, a inscrição é gravada com identificador INS-XXXX, exibida na tela imediatamente e registrada na Auditoria.',
+          'Ao confirmar, a inscrição é gravada com identificador INS-XXXX, exibida na tela imediatamente e registrada na Auditoria; em seguida o sistema VOLTA ao passo 1, permitindo escolher outro edital para uma nova inscrição.',
+          'Após confirmar, o edital já inscrito continua na lista com a marcação "✓ Você já está inscrito neste edital.".',
         ],
       },
       {
@@ -771,10 +773,19 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         ],
       },
       {
+        titulo: 'E-mail de confirmação',
+        itens: [
+          'Ao confirmar a inscrição, o sistema envia um e-mail para o e-mail cadastrado do usuário logado, informando que a inscrição foi aceita e registrada e pedindo que fique atento aos próximos e-mails do sistema.',
+          'O envio usa a conta SMTP ATIVA do módulo Contas de E-mail (Administração do Sistema).',
+          'Se o envio falhar — inclusive se não houver conta ativa configurada — a inscrição permanece SALVA e a tela mostra um aviso claro pedindo para verificar a conta de e-mail ativa no módulo Contas de E-mail.',
+        ],
+      },
+      {
         titulo: 'Permissões e auditoria',
         itens: [
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no novo grupo Processamento do Menu Principal.',
           'Cada inscrição confirmada é registrada na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Criação), com edital, fase e concordância com os termos.',
+          'O envio do e-mail de confirmação também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação "Envio de E-mail de Confirmação"), com o status do envio (sucesso ou falha, com o motivo).',
         ],
       },
     ],
