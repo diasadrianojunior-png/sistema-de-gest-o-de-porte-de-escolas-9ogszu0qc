@@ -14,7 +14,7 @@ import {
   rotuloFase,
   salvarInscricao,
 } from '@/services/inscricoes-movimentacao'
-import { InscricaoMovimentacao } from '@/types/gestao-escolar'
+import type { InscricaoMovimentacao } from '@/types/gestao-escolar'
 
 /**
  * Inscrição para Processo de Movimentação (grupo Processamento).
