@@ -405,7 +405,6 @@ export interface CareVaga {
   crh_codigo?: string | null
   cargo_id: string
   funcao_id: string
-  numero_sequencial_vaga: number
   quantidade_referencia: number
   criterio_dimensionamento: 'Por Unidade' | 'Por Turma' | 'Por Período' | string
   natureza_cargo: 'Fixo' | 'Itinerante' | string

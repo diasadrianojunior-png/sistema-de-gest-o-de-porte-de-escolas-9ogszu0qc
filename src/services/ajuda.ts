@@ -499,6 +499,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           '"Status da Vaga do Ocupante": opcional, com as opções "Aberta" e "Preenchida" (reflete coerência direta com a presença de profissional ocupante).',
           '"Profissional Titular": opcional, vinculado ao Cadastro de Profissionais.',
           '"Profissional Ocupante": opcional, vinculado ao Cadastro de Profissionais, podendo ser o mesmo profissional o titular e o ocupante da mesma vaga.',
+          '"Turma": opcional, vinculado ao módulo de Turmas; o combobox lista somente as turmas da Unidade Escolar selecionada no formulário e a seleção é limpa quando a Unidade Escolar ou o Ano Letivo mudam.',
           'Atributo "Vaga Excedente": "Não" quando a vaga é gerada automaticamente pelo sistema; "Sim" quando inserida manualmente pelo operador.',
         ],
       },
@@ -523,6 +524,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Ao abrir a tela, o filtro de Unidade Escolar inicia SEMPRE com a opção "Todas as Unidades Escolares" e a listagem apresenta as vagas de todas as unidades do ano letivo — nenhuma unidade é pré-selecionada automaticamente (nem a última acessada).',
           'Dependência dinâmica estrita: formulário exibe somente o seletor correspondente (Cargo ou Função) e limpa a seleção incompatível para impedir vínculos cruzados.',
+          'Dependência dinâmica do atributo "Turma": o seletor carrega somente as turmas da Unidade Escolar (e do Ano Letivo) escolhidos no formulário.',
           'O mesmo profissional pode figurar simultaneamente como titular e ocupante da vaga.',
           'Vagas manuais são identificadas automaticamente como excedentes (Vaga Excedente: Sim).',
           'Preservação e compatibilidade total de registros legados do sistema.',
