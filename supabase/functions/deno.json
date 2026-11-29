@@ -2,6 +2,7 @@
   "_versions": {
     "reset-password-email": 10,
     "enviar-email": 2,
+    "primeiro-acesso": 1,
     "admin-users": 8
   }
 }

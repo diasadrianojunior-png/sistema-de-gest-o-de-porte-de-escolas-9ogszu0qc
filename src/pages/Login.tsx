@@ -20,10 +20,26 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { School, LogIn, AlertCircle, Loader2, Mail, CheckCircle2, KeyRound } from 'lucide-react'
+import {
+  School,
+  LogIn,
+  AlertCircle,
+  Loader2,
+  Mail,
+  CheckCircle2,
+  KeyRound,
+  UserPlus,
+  ArrowLeft,
+} from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { supabase } from '@/lib/supabase/client'
 import { solicitarRedefinicaoSenha } from '@/services/recuperacao-senha'
+import {
+  confirmarPrimeiroAcesso,
+  formatarCpfInput,
+  validarCpfPrimeiroAcesso,
+  validarEmailFormato,
+} from '@/services/primeiro-acesso'
 import { registrarAuditoria } from '@/services/auditoria'
 import { calcularDestinoPosLogin } from '@/services/destino-pos-login'
 import { AvisoSemModulosLiberados } from '@/components/AvisoSemModulosLiberados'
@@ -62,6 +78,15 @@ export default function Login() {
   const [linkSenhaConcluido, setLinkSenhaConcluido] = useState(false)
 
   // Estado do modal "Esqueci minha senha"
+  // Estado do formulário de Primeiro Acesso (modo alternativo da tela de login)
+  const [modoPrimeiroAcesso, setModoPrimeiroAcesso] = useState(false)
+  const [paMatricula, setPaMatricula] = useState('')
+  const [paEmail, setPaEmail] = useState('')
+  const [paCpf, setPaCpf] = useState('')
+  const [isPaSubmitting, setIsPaSubmitting] = useState(false)
+  const [paError, setPaError] = useState<string | null>(null)
+  const [paSuccess, setPaSuccess] = useState<string | null>(null)
+
   const [isForgotModalOpen, setIsForgotModalOpen] = useState(false)
   const [forgotEmail, setForgotEmail] = useState('')
   const [isForgotSubmitting, setIsForgotSubmitting] = useState(false)
@@ -414,6 +439,57 @@ export default function Login() {
     }
   }
 
+  /** Limpa o formulário de Primeiro Acesso ao sair do modo. */
+  const alternarModoPrimeiroAcesso = () => {
+    setModoPrimeiroAcesso((antes) => !antes)
+    setPaError(null)
+    setPaSuccess(null)
+  }
+
+  const handlePrimeiroAcessoSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPaError(null)
+    setPaSuccess(null)
+
+    const matricula = paMatricula.trim()
+    const emailTrim = paEmail.trim()
+    const erroCpf = validarCpfPrimeiroAcesso(paCpf)
+
+    if (!matricula) {
+      setPaError('Informe a Matrícula.')
+      return
+    }
+    if (!emailTrim || !validarEmailFormato(emailTrim)) {
+      setPaError('Informe um endereço de e-mail válido.')
+      return
+    }
+    if (erroCpf) {
+      setPaError(erroCpf)
+      return
+    }
+
+    try {
+      setIsPaSubmitting(true)
+      const resp = await confirmarPrimeiroAcesso(matricula, emailTrim, paCpf)
+
+      if (!resp.success) {
+        setPaError(resp.error || 'Não foi possível confirmar o primeiro acesso.')
+      } else {
+        setPaSuccess(
+          resp.message ||
+            `Primeiro acesso confirmado! Enviamos um e-mail para ${emailTrim.toLowerCase()} com o botão para você informar e confirmar sua senha. Verifique também a caixa de spam.`,
+        )
+        setPaMatricula('')
+        setPaEmail('')
+        setPaCpf('')
+      }
+    } catch (err: any) {
+      setPaError(err?.message || 'Falha inesperada ao confirmar o primeiro acesso.')
+    } finally {
+      setIsPaSubmitting(false)
+    }
+  }
+
   const handleOpenForgotModal = () => {
     // Se o usuário já digitou o e-mail no formulário, aproveita no modal
     setForgotEmail(email.trim())
@@ -592,85 +668,226 @@ export default function Login() {
             </p>
           </div>
 
-          <Card className="shadow-lg border-slate-200">
-            <CardHeader className="space-y-1 pb-4">
-              <CardTitle className="text-xl">Acessar o Sistema</CardTitle>
-              <CardDescription>
-                Informe seu e-mail e senha cadastrados para continuar
-              </CardDescription>
-            </CardHeader>
+          {!modoPrimeiroAcesso && (
+            <Card className="shadow-lg border-slate-200">
+              <CardHeader className="space-y-1 pb-4">
+                <CardTitle className="text-xl">Acessar o Sistema</CardTitle>
+                <CardDescription>
+                  Informe seu e-mail e senha cadastrados para continuar
+                </CardDescription>
+              </CardHeader>
 
-            <form onSubmit={handleSubmit}>
-              <CardContent className="space-y-4">
-                {bannerSuccess && (
-                  <Alert className="border-green-200 bg-green-50 text-green-800">
-                    <CheckCircle2 className="h-4 w-4 text-green-600" />
-                    <AlertDescription className="text-xs leading-relaxed">
-                      {bannerSuccess}
-                    </AlertDescription>
-                  </Alert>
-                )}
+              <form onSubmit={handleSubmit}>
+                <CardContent className="space-y-4">
+                  {bannerSuccess && (
+                    <Alert className="border-green-200 bg-green-50 text-green-800">
+                      <CheckCircle2 className="h-4 w-4 text-green-600" />
+                      <AlertDescription className="text-xs leading-relaxed">
+                        {bannerSuccess}
+                      </AlertDescription>
+                    </Alert>
+                  )}
 
-                {errorMessage && (
-                  <Alert variant="destructive">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>{errorMessage}</AlertDescription>
-                  </Alert>
-                )}
+                  {errorMessage && (
+                    <Alert variant="destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription>{errorMessage}</AlertDescription>
+                    </Alert>
+                  )}
 
-                <div className="space-y-2">
-                  <Label htmlFor="email">E-mail</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="nome@exemplo.com.br"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={isSubmitting}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="password">Senha</Label>
-                    <button
-                      type="button"
-                      onClick={handleOpenForgotModal}
-                      className="text-xs text-primary hover:text-primary/80 hover:underline font-medium cursor-pointer"
-                    >
-                      Esqueci minha senha
-                    </button>
+                  <div className="space-y-2">
+                    <Label htmlFor="email">E-mail</Label>
+                    <Input
+                      id="email"
+                      type="email"
+                      placeholder="nome@exemplo.com.br"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      disabled={isSubmitting}
+                      required
+                    />
                   </div>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    disabled={isSubmitting}
-                    required
-                  />
-                </div>
-              </CardContent>
 
-              <CardFooter className="pt-2">
-                <Button type="submit" className="w-full gap-2" disabled={isSubmitting}>
-                  {isSubmitting ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="password">Senha</Label>
+                      <button
+                        type="button"
+                        onClick={handleOpenForgotModal}
+                        className="text-xs text-primary hover:text-primary/80 hover:underline font-medium cursor-pointer"
+                      >
+                        Esqueci minha senha
+                      </button>
+                    </div>
+                    <Input
+                      id="password"
+                      type="password"
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={isSubmitting}
+                      required
+                    />
+                  </div>
+                </CardContent>
+
+                <CardFooter className="pt-2">
+                  <Button type="submit" className="w-full gap-2" disabled={isSubmitting}>
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Entrando no sistema...
+                      </>
+                    ) : (
+                      <>
+                        <LogIn className="w-4 h-4" />
+                        Entrar
+                      </>
+                    )}
+                  </Button>
+                </CardFooter>
+              </form>
+            </Card>
+          )}
+
+          {modoPrimeiroAcesso && (
+            <Card className="shadow-lg border-slate-200">
+              <CardHeader className="space-y-1 pb-4">
+                <CardTitle className="text-xl">Primeiro Acesso</CardTitle>
+                <CardDescription>
+                  Exclusivo para profissionais cadastrados no módulo Profissional. Informe os três
+                  dados abaixo para validar o seu cadastro e receber o e-mail de ativação.
+                </CardDescription>
+              </CardHeader>
+
+              <form onSubmit={handlePrimeiroAcessoSubmit}>
+                <CardContent className="space-y-4">
+                  {paError && (
+                    <Alert variant="destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription className="text-xs leading-relaxed">
+                        {paError}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {paSuccess && (
+                    <Alert className="border-green-200 bg-green-50 text-green-800">
+                      <CheckCircle2 className="h-4 w-4 text-green-600" />
+                      <AlertTitle className="text-sm font-semibold text-green-900">
+                        Solicitação enviada!
+                      </AlertTitle>
+                      <AlertDescription className="text-xs leading-relaxed text-green-800 mt-1">
+                        {paSuccess}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {!paSuccess && (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Entrando no sistema...
-                    </>
-                  ) : (
-                    <>
-                      <LogIn className="w-4 h-4" />
-                      Entrar
+                      <div className="space-y-2">
+                        <Label htmlFor="pa-matricula">Matrícula</Label>
+                        <Input
+                          id="pa-matricula"
+                          type="text"
+                          placeholder="Informe a matrícula cadastrada"
+                          value={paMatricula}
+                          onChange={(e) => setPaMatricula(e.target.value)}
+                          disabled={isPaSubmitting}
+                          autoComplete="off"
+                          required
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="pa-email">E-mail</Label>
+                        <div className="relative">
+                          <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                          <Input
+                            id="pa-email"
+                            type="email"
+                            placeholder="seu.email@exemplo.com.br"
+                            value={paEmail}
+                            onChange={(e) => setPaEmail(e.target.value)}
+                            disabled={isPaSubmitting}
+                            className="pl-9"
+                            autoComplete="email"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="pa-cpf">CPF</Label>
+                        <Input
+                          id="pa-cpf"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="000.000.000-00"
+                          value={paCpf}
+                          onChange={(e) => setPaCpf(formatarCpfInput(e.target.value))}
+                          disabled={isPaSubmitting}
+                          maxLength={14}
+                          autoComplete="off"
+                          required
+                        />
+                      </div>
+
+                      <p className="text-[11px] text-slate-500">
+                        Os três dados devem corresponder exatamente ao cadastro do profissional. O
+                        e-mail informado será o seu usuário de acesso ao sistema.
+                      </p>
                     </>
                   )}
-                </Button>
-              </CardFooter>
-            </form>
-          </Card>
+                </CardContent>
+
+                <CardFooter className="pt-2 flex-col gap-2">
+                  {!paSuccess && (
+                    <Button type="submit" className="w-full gap-2" disabled={isPaSubmitting}>
+                      {isPaSubmitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Validando dados...
+                        </>
+                      ) : (
+                        <>
+                          <Mail className="w-4 h-4" />
+                          Confirmar e enviar e-mail
+                        </>
+                      )}
+                    </Button>
+                  )}
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="w-full gap-2"
+                    onClick={alternarModoPrimeiroAcesso}
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Voltar para o login
+                  </Button>
+                </CardFooter>
+              </form>
+            </Card>
+          )}
+
+          {!modoPrimeiroAcesso && (
+            <div className="mt-4 text-center">
+              <button
+                type="button"
+                onClick={alternarModoPrimeiroAcesso}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:text-primary/80 hover:underline cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4" />
+                Primeiro Acesso
+              </button>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Para profissionais cadastrados no módulo Profissional que ainda não possuem acesso
+                ao sistema.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Modal Definir / Redefinir Nova Senha */}

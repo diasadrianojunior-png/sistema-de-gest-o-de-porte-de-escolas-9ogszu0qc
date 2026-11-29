@@ -4,8 +4,12 @@ import { supabase } from '@/lib/supabase/client'
  * Primeiro Acesso (tela de login):
  * valida os dados no cliente (CPF com dígito verificador, e-mail) e confirma a
  * tríade matrícula + e-mail + CPF contra o cadastro de Profissionais na edge
- * function enviar-email (acao 'primeiro_acesso'), que envia o e-mail com o
- * link de definição de senha (mesmo mecanismo do fluxo de recuperação).
+ * function primeiro-acesso (chamável sem sessão, com service role no servidor).
+ * A função valida a tríade, cria o usuário (perfil Profissional Candidato,
+ * código USR-XXXX), grava as permissões (apenas inscricao_movimentacao
+ * pode_ver) e envia o e-mail com o link de definição de senha (mesmo mecanismo
+ * recovery do fluxo de redefinição, que abre o modal "Cadastrar Nova Senha"
+ * já existente na tela de login).
  */
 
 export function apenasDigitos(valor: string): string {
@@ -34,12 +38,12 @@ export function validarCpfPrimeiroAcesso(cpf: string): string | null {
 
   let soma = 0
   for (let i = 0; i < 9; i++) soma += Number(d[i]) * (10 - i)
-  const dv1 = (soma * 10) % 11 % 10
+  const dv1 = ((soma * 10) % 11) % 10
   if (dv1 !== Number(d[9])) return 'CPF inválido — verifique os números digitados.'
 
   soma = 0
   for (let i = 0; i < 10; i++) soma += Number(d[i]) * (11 - i)
-  const dv2 = (soma * 10) % 11 % 10
+  const dv2 = ((soma * 10) % 11) % 10
   if (dv2 !== Number(d[10])) return 'CPF inválido — verifique os números digitados.'
 
   return null
@@ -54,52 +58,72 @@ export interface PrimeiroAcessoResultado {
   success: boolean
   error?: string
   message?: string
-  conta_smtp?: { codigo?: string; descricao?: string; remetente?: string }
+  codigo_usuario?: string
 }
 
 /**
  * Confirma o primeiro acesso: dispara a validação da tríade no servidor e, se
- * encontrar o profissional, envia o e-mail com o botão/link para definir a
- * senha. Sem correspondência exata, devolve erro amigável SEM enviar e-mail.
+ * encontrar o profissional, cria o usuário e envia o e-mail com o botão/link
+ * para definir a senha. Sem correspondência exata, devolve erro amigável SEM
+ * enviar e-mail. E-mail já cadastrado → 409 com mensagem amigável.
  */
 export async function confirmarPrimeiroAcesso(
   matricula: string,
   email: string,
   cpf: string,
 ): Promise<PrimeiroAcessoResultado> {
-  const { error } = await supabase.functions.invoke('enviar-email', {
-    body: {
-      acao: 'primeiro_acesso',
-      matricula: (matricula || '').trim(),
-      email: (email || '').trim().toLowerCase(),
-      cpf: apenasDigitos(cpf),
-    },
-  })
-
-  if (!error) {
-    return {
-      success: true,
-      message: `Primeiro acesso confirmado! Enviamos um e-mail para ${email} com o botão para você informar e confirmar sua senha. Verifique também a caixa de spam.`,
-    }
+  // A edge function é chamada SEM sessão (função anônima, sem verify_jwt):
+  // usar fetch direto no endpoint /functions/v1/primeiro-acesso em vez de
+  // functions.invoke, que exige Authorization de usuário logado.
+  const supabaseUrl = (supabase as any)?.supabaseUrl || ''
+  const anonKey = (supabase as any)?.supabaseKey || ''
+  if (!supabaseUrl || !anonKey) {
+    return { success: false, error: 'Configuração do cliente Supabase indisponível.' }
   }
 
-  // FunctionsHttpError traz a resposta da função em `context`: extrai a
-  // mensagem amigável devolvida pela edge function (JSON { error }).
-  let mensagemFuncao = ''
   try {
-    const ctx = (error as any)?.context
-    if (ctx && typeof ctx.json === 'function') {
-      const payload = await ctx.json()
-      mensagemFuncao = payload?.error || ''
-    }
-  } catch (_e) {
-    // mantém a mensagem padrão
-  }
+    const resp = await fetch(`${supabaseUrl}/functions/v1/primeiro-acesso`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${anonKey}`,
+        apikey: anonKey,
+      },
+      body: JSON.stringify({
+        matricula: (matricula || '').trim(),
+        email: (email || '').trim().toLowerCase(),
+        cpf: apenasDigitos(cpf),
+      }),
+    })
 
-  return {
-    success: false,
-    error:
-      mensagemFuncao ||
-      'Não foi possível concluir a confirmação do primeiro acesso. Tente novamente em instantes.',
+    let payload: any = {}
+    try {
+      payload = await resp.json()
+    } catch (_e) {
+      // resposta sem corpo JSON
+    }
+
+    if (resp.ok && payload?.success) {
+      return {
+        success: true,
+        message:
+          payload?.message ||
+          `Primeiro acesso confirmado! Enviamos um e-mail para ${email} com o botão para você informar e confirmar sua senha. Verifique também a caixa de spam.`,
+        codigo_usuario: payload?.codigo_usuario,
+      }
+    }
+
+    return {
+      success: false,
+      error:
+        payload?.error ||
+        'Não foi possível concluir a confirmação do primeiro acesso. Tente novamente em instantes.',
+      codigo_usuario: payload?.codigo_usuario,
+    }
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Falha de comunicação com o servidor. Tente novamente em instantes.',
+    }
   }
 }

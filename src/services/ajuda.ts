@@ -845,6 +845,18 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Criações, alterações e exclusões de usuários e permissões são registradas na Auditoria, sempre com o perfil do usuário (Administrador, Operador ou Profissional Candidato) citado na descrição.',
         ],
       },
+      {
+        titulo: 'Primeiro Acesso (tela de login)',
+        itens: [
+          'Na tela "Acessar o Sistema" existe a opção "Primeiro Acesso", exclusiva para profissionais cadastrados no módulo Profissional que ainda não possuem usuário no sistema.',
+          'O formulário pede três dados obrigatórios: Matrícula, E-mail e CPF — o CPF é validado com dígito verificador antes do envio.',
+          'O botão "Confirmar e enviar e-mail" valida a tríade contra o cadastro de Profissionais; os três dados devem corresponder exatamente ao mesmo profissional.',
+          'Se a tríade for válida, o usuário é criado com o perfil Profissional Candidato (identificador USR-XXXX) e o sistema envia um e-mail, pela conta SMTP ativa do módulo Contas de E-mail, com o botão "Definir Minha Senha".',
+          'O botão do e-mail abre a tela "Cadastrar Nova Senha" (o mesmo mecanismo do link de recuperação), onde o usuário informa a senha e a confirmação; ao concluir, o login segue direto para a Inscrição para Processo de Movimentação.',
+          'Se os dados não corresponderem a um profissional cadastrado, ou se o e-mail já possuir usuário (com o código USR-XXXX indicado), é exibida uma mensagem amigável e NENHUM e-mail é enviado.',
+          'Cada solicitação é registrada na Auditoria (entidade "Usuários"): ação "Primeiro Acesso" na validação/envio e ação "Ativação de Usuário" na criação do usuário.',
+        ],
+      },
     ],
   },
   {
