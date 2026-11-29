@@ -49,6 +49,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [permissoes, setPermissoes] = useState<PermissaoUsuario[]>([])
   const [carregandoPermissoes, setCarregandoPermissoes] = useState(true)
 
+  // Limite de tempo para o carregamento do perfil/permissões: se a consulta
+  // ficar pendente sem erro (travar), o flag carregandoPermissoes precisa
+  // resolver de qualquer forma — senão a RouteGuard fica eternamente em
+  // "Carregando permissões…" e o usuário vê tela branca.
+  const TIMEOUT_CARREGAMENTO_PERFIL_MS = 8000
+
   const carregarPerfilEPermissoes = useCallback(async (targetUser: User | null) => {
     if (!targetUser) {
       setPerfil(null)
@@ -62,6 +68,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const email = targetUser.email || ''
       const db = supabase as any
 
+      // Corrida entre a consulta real e um timer de segurança: o que resolver
+      // primeiro vence. Se a consulta travar sem erro, o timer devolve null
+      // e o fluxo segue (o perfil cai no default Operador/seed).
+      const comTimeout = (
+        promessa: PromiseLike<{ data: any; error: any }>,
+      ): Promise<{ data: any; error: any } | null> =>
+        Promise.race([
+          promessa.then(
+            (valor) => valor,
+            () => null,
+          ),
+          new Promise<null>((resolve) =>
+            setTimeout(() => resolve(null), TIMEOUT_CARREGAMENTO_PERFIL_MS),
+          ),
+        ])
+
       // 1. Obter registro do usuário logado na tabela usuarios_sistema.
       // Uma falha transitória (rede/replicação) não pode derrubar o Administrador
       // para Operador: tenta novamente uma vez antes de aceitar o resultado.
@@ -72,12 +94,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           .or(`user_id.eq.${targetUser.id},email.eq.${email}`)
           .maybeSingle()
 
-      let { data: usuarioData, error: usrErr } = await consultarRegistro()
+      const primeiraTentativa = await comTimeout(consultarRegistro())
+      let usuarioData = primeiraTentativa?.data ?? null
+      let usrErr = primeiraTentativa?.error ?? null
       if (usrErr || !usuarioData) {
         await new Promise((resolve) => setTimeout(resolve, 400))
-        const segundaTentativa = await consultarRegistro()
-        usuarioData = segundaTentativa.data
-        usrErr = segundaTentativa.error
+        const segundaTentativa = await comTimeout(consultarRegistro())
+        usuarioData = segundaTentativa?.data ?? null
+        usrErr = segundaTentativa?.error ?? null
       }
 
       if (usrErr) {
@@ -95,22 +119,29 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       // 2. Se for Operador e tiver id de usuário cadastrado, carregar permissões individuais
       if (usuarioData?.id) {
-        const { data: permsData, error: permErr } = await db
-          .from('permissoes_usuario')
-          .select('*')
-          .eq('usuario_id', usuarioData.id)
-          .order('ordem', { ascending: true })
+        const permsResultado = await comTimeout(
+          db
+            .from('permissoes_usuario')
+            .select('*')
+            .eq('usuario_id', usuarioData.id)
+            .order('ordem', { ascending: true }),
+        )
+        const permsData = permsResultado?.data ?? null
+        const permErr = permsResultado?.error ?? null
 
         if (!permErr && permsData && permsData.length > 0) {
           setPermissoes(permsData as PermissaoUsuario[])
         } else {
           // Fallback transitório: se o usuário ainda não tiver registros em permissoes_usuario,
           // herda as regras globais de permissoes_perfil
-          const { data: legacyPerms } = await db
-            .from('permissoes_perfil')
-            .select('*')
-            .eq('perfil', 'Operador')
-            .order('ordem', { ascending: true })
+          const legacyResultado = await comTimeout(
+            db
+              .from('permissoes_perfil')
+              .select('*')
+              .eq('perfil', 'Operador')
+              .order('ordem', { ascending: true }),
+          )
+          const legacyPerms = legacyResultado?.data ?? null
 
           if (legacyPerms && legacyPerms.length > 0) {
             setPermissoes(
@@ -168,6 +199,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } else {
       setPerfil(null)
       setPermissoes([])
+      // Sem sessão ativa o estado de carregamento precisa resolver AGORA:
+      // se permanecer true, a RouteGuard nunca sai de "Carregando permissões…"
+      // e o usuário fica em tela branca em vez de ser levado ao login.
+      setCarregandoPermissoes(false)
     }
   }, [user, carregarPerfilEPermissoes])
 
