@@ -225,7 +225,8 @@ export default function Distribuicao() {
           <p className="text-sm text-slate-600">
             Distribuição de Profissionais por Vaga e Ano Letivo. Cada Vaga recebe uma única
             Distribuição em cada Ano Letivo: vagas Itinerantes aceitam qualquer Profissional e vagas
-            Fixas exigem Profissional vinculado à Unidade Escolar da vaga.
+            Fixas exigem Profissional vinculado à Unidade Escolar da vaga, considerando TODAS as
+            unidades vinculadas a ele (unidade principal e unidades das vagas a que está vinculado).
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -337,7 +338,8 @@ export default function Distribuicao() {
             <DialogDescription>
               Ano Letivo, Vaga e Profissional são obrigatórios. A mesma Vaga não pode se repetir no
               mesmo Ano Letivo. Vagas Itinerantes aceitam qualquer Profissional; vagas Fixas exigem
-              Profissional vinculado à Unidade Escolar da vaga.
+              Profissional vinculado à Unidade Escolar da vaga, considerando TODAS as unidades
+              vinculadas a ele no módulo Profissionais.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -405,7 +407,7 @@ export default function Distribuicao() {
                   </span>
                   {vagaSelecionada.modalidade === 'ITINERANTE'
                     ? ' — aceita qualquer Profissional.'
-                    : ' — exige Profissional vinculado à Unidade Escolar da vaga.'}
+                    : ' — exige Profissional vinculado à Unidade Escolar da vaga (considerando todas as unidades vinculadas a ele).'}
                 </p>
               )}
             </div>

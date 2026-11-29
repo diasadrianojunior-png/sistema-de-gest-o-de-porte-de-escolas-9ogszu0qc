@@ -75,8 +75,14 @@ function validar(input: SalvarDistribuicaoInput): string | null {
 /**
  * Regra de negócio principal (dependência dinâmica entre cadastros):
  * - Vaga Itinerante: qualquer Profissional é aceito.
- * - Vaga Fixa: o Profissional precisa estar vinculado à mesma Unidade Escolar da vaga
- *   (vínculo profissional↔unidade do módulo Profissionais). Caso contrário, bloqueia.
+ * - Vaga Fixa: o Profissional precisa estar vinculado à Unidade Escolar da vaga
+ *   considerando TODAS as unidades vinculadas a ele no módulo Profissionais:
+ *   a unidade principal (profissionais.unidade_escolar_id) e as unidades das vagas
+ *   a que ele está vinculado (profissional_vagas → vaga.unidade_escolar_id).
+ *   A validação usa apenas dados do profissional e da vaga — NÃO aplica o filtro
+ *   por vínculo do operador (esse filtro continua valendo somente na listagem
+ *   e em validarUnidadePermitidaVaga, que bloqueia salvar fora das unidades do operador).
+ *   Bloqueia apenas quando nenhuma unidade do profissional é a da vaga.
  */
 export async function validarRegraModalidade(
   vagaId: string,
@@ -105,8 +111,28 @@ export async function validarRegraModalidade(
     return 'O Profissional selecionado não foi encontrado. Verifique o cadastro de Profissionais.'
   }
 
-  if (profissional.unidade_escolar_id !== vaga.unidade_escolar_id) {
-    return `Vaga de modalidade Fixa: o Profissional precisa estar vinculado à mesma Unidade Escolar da vaga. O Profissional selecionado pertence a outra unidade — para vagas Itinerantes qualquer profissional é aceito, mas nesta vaga Fixa apenas profissionais da unidade da vaga podem ser distribuídos.`
+  // Todas as unidades vinculadas ao profissional: a principal + as unidades das
+  // vagas vinculadas a ele (profissional_vagas), que podem ser de outras unidades.
+  const unidadesDoProfissional = new Set<string>()
+  if (profissional.unidade_escolar_id) {
+    unidadesDoProfissional.add(profissional.unidade_escolar_id)
+  }
+  const { data: vinculos, error: erroVinculos } = await (supabase as any)
+    .from('profissional_vagas')
+    .select('vaga_id, vaga!profissional_vagas_vaga_id_fkey(unidade_escolar_id)')
+    .eq('profissional_id', profissionalId)
+  if (erroVinculos) throw erroVinculos
+  for (const vinculo of (vinculos ?? []) as Array<{
+    vaga?: { unidade_escolar_id?: string | null } | null
+  }>) {
+    if (vinculo?.vaga?.unidade_escolar_id) {
+      unidadesDoProfissional.add(vinculo.vaga.unidade_escolar_id)
+    }
+  }
+
+  if (!unidadesDoProfissional.has(vaga.unidade_escolar_id)) {
+    const codigoVaga = vaga.codigo ? ` (${vaga.codigo})` : ''
+    return `Vaga de modalidade Fixa: o Profissional selecionado não possui vínculo com a Unidade Escolar da vaga${codigoVaga}. A regra considera TODAS as unidades vinculadas a ele no cadastro de Profissionais (a unidade principal e as unidades das vagas a que ele está vinculado) e nenhuma delas corresponde à unidade desta vaga — para vagas Itinerantes qualquer profissional é aceito, mas nesta vaga Fixa apenas profissionais vinculados à unidade da vaga podem ser distribuídos.`
   }
   return null
 }

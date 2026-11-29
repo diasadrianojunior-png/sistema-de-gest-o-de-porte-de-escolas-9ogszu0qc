@@ -662,8 +662,8 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         titulo: 'Regra de compatibilidade (Modalidade)',
         itens: [
           'Vaga com Modalidade "Itinerante": aceita qualquer Profissional.',
-          'Vaga com Modalidade "Fixo": aceita apenas o Profissional vinculado à Unidade Escolar à qual a vaga está vinculada (vínculo profissional ↔ unidade do módulo Profissionais).',
-          'Salvar uma combinação incompatível é bloqueado com mensagem amigável na tela, antes de gravar.',
+          'Vaga com Modalidade "Fixo": aceita o Profissional cujas unidades vinculadas incluem a Unidade Escolar da vaga — são consideradas TODAS as unidades vinculadas a ele no módulo Profissionais (a Unidade Escolar principal do cadastro e as unidades das vagas a que ele está vinculado). O profissional pode, portanto, estar vinculado a várias unidades.',
+          'Salvar uma combinação incompatível é bloqueado com mensagem amigável na tela, antes de gravar: o bloqueio ocorre apenas quando nenhuma das unidades do Profissional corresponde à unidade da vaga.',
         ],
       },
       {
