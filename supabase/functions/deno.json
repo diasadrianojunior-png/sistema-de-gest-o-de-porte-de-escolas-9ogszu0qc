@@ -1,7 +1,7 @@
 {
   "_versions": {
-    "admin-users": 7,
+    "reset-password-email": 10,
     "enviar-email": 1,
-    "reset-password-email": 10
+    "admin-users": 8
   }
 }

@@ -114,7 +114,90 @@ Deno.serve(async (req: Request) => {
         })
       }
 
-      // 1. Obter a conta SMTP ativa do banco de dados (tabela public.contas_email)
+      // 1. BLOQUEIO DE E-MAIL DUPLICADO ANTES DE GERAR LINK OU ENVIAR QUALQUER E-MAIL
+      // Comparações sempre case-insensitive (trim + lower).
+      const { data: usuarioExistente } = await adminClient
+        .from('usuarios_sistema')
+        .select('id, codigo, nome_completo, email, user_id')
+        .ilike('email', email)
+        .maybeSingle()
+
+      if (usuarioExistente && action === 'invite') {
+        // E-mail já cadastrado em usuarios_sistema: nunca gerar link nem enviar e-mail.
+        return new Response(
+          JSON.stringify({
+            error: `Já existe um usuário cadastrado com este e-mail (${usuarioExistente.codigo || 'USR-????'}). Use a edição para alterá-lo ou a opção Reenviar Confirmação para reenviar o e-mail de ativação.`,
+            codigo: 'email_duplicado',
+            codigo_existente: usuarioExistente.codigo || null,
+            inviteSent: false,
+          }),
+          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        )
+      }
+
+      if (!usuarioExistente) {
+        // E-mail não está em usuarios_sistema: verificar auth.users.
+        // Se já existir usuário de autenticação, NÃO enviar invite novo (evita e-mail duplicado
+        // e erro técnico de chave duplicada) — apenas vincular o registro ao user_id existente.
+        const { data: existingUsers } = await adminClient.auth.admin.listUsers({ perPage: 1000 })
+        const authExistente = existingUsers?.users?.find(
+          (u) => u.email?.trim().toLowerCase() === email,
+        )
+        if (authExistente) {
+          const { data: usuarioVinculado, error: vinculoError } = await adminClient
+            .from('usuarios_sistema')
+            .insert([
+              {
+                user_id: authExistente.id,
+                nome_completo: nomeCompleto,
+                email,
+                perfil,
+                estado,
+              },
+            ])
+            .select()
+            .single()
+
+          if (vinculoError) {
+            return new Response(
+              JSON.stringify({
+                error:
+                  'Não foi possível vincular o cadastro ao acesso existente deste e-mail. Verifique os dados e tente novamente.',
+                inviteSent: false,
+              }),
+              { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+            )
+          }
+
+          try {
+            await adminClient.from('auditoria').insert({
+              entidade: 'Usuários',
+              acao: 'Criação',
+              registro_codigo: usuarioVinculado?.codigo || null,
+              descricao: `Cadastro do usuário "${usuarioVinculado.nome_completo}" (${usuarioVinculado.email}, perfil ${usuarioVinculado.perfil}, estado ${usuarioVinculado.estado}) vinculado a acesso de autenticação já existente. Nenhum novo e-mail enviado.`,
+              usuario_nome: 'Sistema / Administração',
+              usuario_email: email,
+              detalhes: { usuario: usuarioVinculado, vinculado_auth_existente: true },
+            })
+          } catch (auditErr) {
+            console.warn('Falha ao auditar vinculação de auth existente:', auditErr)
+          }
+
+          return new Response(
+            JSON.stringify({
+              success: true,
+              usuario: usuarioVinculado,
+              inviteSent: false,
+              message:
+                'Já existia um acesso de autenticação para este e-mail, então o cadastro foi vinculado a ele e NENHUM novo e-mail foi enviado. Se necessário, use a opção Reenviar Confirmação para reenviar o e-mail de ativação.',
+              user_id: authExistente.id,
+            }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+          )
+        }
+      }
+
+      // 2. Obter a conta SMTP ativa do banco de dados (tabela public.contas_email)
       const { data: contasSmtp } = await adminClient.rpc('obter_conta_smtp_ativa')
       const contaAtiva = Array.isArray(contasSmtp) ? contasSmtp[0] : contasSmtp
 

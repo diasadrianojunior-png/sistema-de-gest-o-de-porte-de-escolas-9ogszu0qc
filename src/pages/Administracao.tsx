@@ -43,6 +43,9 @@ import {
   updateUsuario,
   deleteUsuario,
   reenviarConfirmacaoUsuario,
+  verificarEmailJaCadastrado,
+  mensagemEmailDuplicado,
+  ERRO_EMAIL_DUPLICADO,
 } from '@/services/usuarios'
 import { UsuarioSistema, PerfilUsuario, EstadoUsuario } from '@/types/gestao-escolar'
 import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
@@ -81,6 +84,7 @@ export default function Administracao() {
     getPermissoesPadraoOperador(),
   )
   const [loadingPermissoesEdit, setLoadingPermissoesEdit] = useState(false)
+  const [checkingEmail, setCheckingEmail] = useState(false)
 
   const loadData = async () => {
     try {
@@ -231,6 +235,19 @@ export default function Administracao() {
       return
     }
 
+    // Bloqueio ANTES de qualquer envio de e-mail: e-mail já cadastrado em usuarios_sistema?
+    setCheckingEmail(true)
+    const existente = await verificarEmailJaCadastrado(formEmail)
+    setCheckingEmail(false)
+    if (existente) {
+      toast({
+        title: 'E-mail já cadastrado',
+        description: mensagemEmailDuplicado(existente.codigo),
+        variant: 'destructive',
+      })
+      return
+    }
+
     try {
       setSaving(true)
       const res = await createUsuario({
@@ -259,13 +276,17 @@ export default function Administracao() {
       setOpenCreateDialog(false)
       await loadData()
     } catch (err: any) {
+      const isDuplicado = err?.code === ERRO_EMAIL_DUPLICADO || err?.codigo_existente
       toast({
-        title: 'Erro ao cadastrar usuário',
-        description: err.message || 'Não foi possível salvar o usuário.',
+        title: isDuplicado ? 'E-mail já cadastrado' : 'Erro ao cadastrar usuário',
+        description: isDuplicado
+          ? mensagemEmailDuplicado(err.codigo_existente)
+          : err.message || 'Não foi possível salvar o usuário.',
         variant: 'destructive',
       })
     } finally {
       setSaving(false)
+      setCheckingEmail(false)
     }
   }
 
@@ -805,11 +826,11 @@ export default function Administracao() {
               </Button>
               <Button
                 type="submit"
-                disabled={saving}
+                disabled={saving || checkingEmail}
                 className="bg-[#0B2545] hover:bg-[#133A68] text-white font-medium px-5 h-10 shadow-sm"
               >
-                {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Salvar e enviar e-mail
+                {(saving || checkingEmail) && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                {checkingEmail ? 'Verificando e-mail...' : 'Salvar e enviar e-mail'}
               </Button>
             </div>
           </form>

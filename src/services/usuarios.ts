@@ -14,6 +14,28 @@ export interface CreateUsuarioInput {
   permissoes?: PermissaoItemForm[]
 }
 
+export const ERRO_EMAIL_DUPLICADO = 'email_duplicado'
+
+/** Pré-checagem no cliente: e-mail já existe em usuarios_sistema? (trim + lower) */
+export const verificarEmailJaCadastrado = async (email: string): Promise<UsuarioSistema | null> => {
+  const emailNormalizado = email.trim().toLowerCase()
+  if (!emailNormalizado) return null
+  const { data, error } = await db
+    .from('usuarios_sistema')
+    .select('*')
+    .ilike('email', emailNormalizado)
+    .maybeSingle()
+  if (error) {
+    console.error('Erro ao verificar e-mail duplicado:', error)
+    return null
+  }
+  return (data as UsuarioSistema) || null
+}
+
+/** Mensagem amigável para e-mail duplicado, com o código real do registro existente. */
+export const mensagemEmailDuplicado = (codigo?: string | null): string =>
+  `Já existe um usuário cadastrado com este e-mail (${codigo || 'USR-????'}). Use a edição para alterá-lo ou a opção Reenviar Confirmação para reenviar o e-mail de ativação.`
+
 export interface UpdateUsuarioInput {
   nome_completo: string
   perfil: PerfilUsuario
@@ -73,6 +95,13 @@ export const createUsuario = async (
 
     if (!fnError && fnData) {
       if (fnData.error) {
+        if (fnData.codigo === ERRO_EMAIL_DUPLICADO || fnData.codigo_existente) {
+          // E-mail duplicado detectado pela edge function (409): preservar mensagem amigável e código
+          const erro: any = new Error(fnData.error)
+          erro.code = ERRO_EMAIL_DUPLICADO
+          erro.codigo_existente = fnData.codigo_existente || null
+          throw erro
+        }
         throw new Error(fnData.error)
       }
       inviteSent = Boolean(fnData.inviteSent)
@@ -121,11 +150,26 @@ export const createUsuario = async (
       }
     }
   } catch (err: any) {
+    if (err?.code === ERRO_EMAIL_DUPLICADO || err?.codigo_existente) {
+      // E-mail duplicado detectado pela edge function: bloquear aqui, SEM fallback de inserção
+      // (o fallback geraria erro bruto de chave duplicada no banco).
+      console.warn('Cadastro bloqueado: e-mail já cadastrado.', err?.codigo_existente || '')
+      throw err
+    }
     console.warn('Edge function admin-users falhou ou indisponível:', err?.message || err)
     // Prossegue com fallback direto na tabela usuarios_sistema
   }
 
   // 2. Fallback: inserir diretamente na tabela usuarios_sistema
+  // Pré-checagem de duplicidade também no fallback (caso a edge function esteja indisponível):
+  const jaCadastrado = await verificarEmailJaCadastrado(input.email)
+  if (jaCadastrado) {
+    const erro: any = new Error(mensagemEmailDuplicado(jaCadastrado.codigo))
+    erro.code = ERRO_EMAIL_DUPLICADO
+    erro.codigo_existente = jaCadastrado.codigo
+    throw erro
+  }
+
   const { data, error } = await db
     .from('usuarios_sistema')
     .insert([
