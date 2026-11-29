@@ -12,10 +12,23 @@ interface RouteGuardProps {
 }
 
 export const RouteGuard = ({ children, menuKey, adminOnly = false }: RouteGuardProps) => {
-  const { user, loading, isAdmin, canView } = useAuth()
+  const { user, loading, isAdmin, canView, carregandoPermissoes } = useAuth()
 
-  if (loading) {
-    return null
+  // Aguarda também a resolução do perfil/permissões no banco: sem isso, o
+  // Administrador seria avaliado como Operador sem permissões durante a
+  // janela entre a sessão ficar pronta e o perfil chegar do banco — e veria
+  // "Permissão de Acesso Necessária" (principalmente em menus recém-criados).
+  if (loading || carregandoPermissoes) {
+    return (
+      <div
+        className="min-h-[50vh] flex items-center justify-center"
+        role="status"
+        aria-live="polite"
+      >
+        <span className="sr-only">Carregando permissões…</span>
+        <div className="w-6 h-6 rounded-full border-2 border-slate-300 border-t-primary animate-spin" />
+      </div>
+    )
   }
 
   if (!user) {

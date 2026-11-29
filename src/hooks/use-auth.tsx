@@ -10,6 +10,8 @@ export interface UserPermissions {
   canView: (menu: SistemaMenuKey) => boolean
   canEdit: (menu: SistemaMenuKey) => boolean
   permissoes: PermissaoUsuario[]
+  /** true enquanto o perfil/permissões do usuário logado ainda não foram resolvidos no banco */
+  carregandoPermissoes: boolean
   refreshPermissoes: () => Promise<void>
 }
 
@@ -27,6 +29,7 @@ interface AuthContextType {
   canView: (menu: SistemaMenuKey) => boolean
   canEdit: (menu: SistemaMenuKey) => boolean
   permissoes: PermissaoUsuario[]
+  carregandoPermissoes: boolean
   refreshPermissoes: () => Promise<void>
 }
 
@@ -44,24 +47,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true)
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null)
   const [permissoes, setPermissoes] = useState<PermissaoUsuario[]>([])
+  const [carregandoPermissoes, setCarregandoPermissoes] = useState(true)
 
   const carregarPerfilEPermissoes = useCallback(async (targetUser: User | null) => {
     if (!targetUser) {
       setPerfil(null)
       setPermissoes([])
+      setCarregandoPermissoes(false)
       return
     }
 
+    setCarregandoPermissoes(true)
     try {
       const email = targetUser.email || ''
       const db = supabase as any
 
-      // 1. Obter registro do usuário logado na tabela usuarios_sistema
-      const { data: usuarioData, error: usrErr } = await db
-        .from('usuarios_sistema')
-        .select('id, perfil, estado')
-        .or(`user_id.eq.${targetUser.id},email.eq.${email}`)
-        .maybeSingle()
+      // 1. Obter registro do usuário logado na tabela usuarios_sistema.
+      // Uma falha transitória (rede/replicação) não pode derrubar o Administrador
+      // para Operador: tenta novamente uma vez antes de aceitar o resultado.
+      const consultarRegistro = () =>
+        db
+          .from('usuarios_sistema')
+          .select('id, perfil, estado')
+          .or(`user_id.eq.${targetUser.id},email.eq.${email}`)
+          .maybeSingle()
+
+      let { data: usuarioData, error: usrErr } = await consultarRegistro()
+      if (usrErr || !usuarioData) {
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        const segundaTentativa = await consultarRegistro()
+        usuarioData = segundaTentativa.data
+        usrErr = segundaTentativa.error
+      }
 
       if (usrErr) {
         console.warn('Erro ao carregar perfil do usuário:', usrErr)
@@ -120,6 +137,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     } catch (err) {
       console.warn('Exceção ao resolver permissões do usuário:', err)
+    } finally {
+      setCarregandoPermissoes(false)
     }
   }, [])
 
@@ -222,6 +241,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         canView,
         canEdit,
         permissoes,
+        carregandoPermissoes,
         refreshPermissoes,
       }}
     >

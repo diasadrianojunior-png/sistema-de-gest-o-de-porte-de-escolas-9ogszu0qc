@@ -38,7 +38,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { registrarAuditoriaAtualizacaoAjuda } from '@/services/impressao-ajuda'
 
 export default function Layout() {
-  const { user, signOut, loading, perfil, isAdmin, canView } = useAuth()
+  const { user, signOut, loading, perfil, isAdmin, canView, carregandoPermissoes } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -72,9 +72,15 @@ export default function Layout() {
     }
   }, [user, loading, navigate])
 
-  if (loading) {
+  // Aguarda também a resolução do perfil/permissões no banco antes de renderizar
+  // os menus (evita piscar itens/estado de Operador durante o carregamento).
+  if (loading || carregandoPermissoes) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 gap-3">
+      <div
+        className="min-h-dvh flex flex-col items-center justify-center bg-slate-50 gap-3"
+        role="status"
+        aria-live="polite"
+      >
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
         <p className="text-sm font-medium text-slate-600">Carregando sistema...</p>
       </div>
