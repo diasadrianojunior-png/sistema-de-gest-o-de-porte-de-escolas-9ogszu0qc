@@ -10,23 +10,24 @@ ALTER TABLE public.usuarios_sistema
   ADD CONSTRAINT usuarios_sistema_perfil_check
   CHECK (perfil = ANY (ARRAY['Administrador'::text, 'Operador'::text, 'Profissional Candidato'::text]));
 
--- 2. Matriz de permissões do perfil: somente inscrição visível (e editável,
---    pois a inscrição é a ação do módulo); nada mais pode ser visto.
+-- 2. Matriz de permissões do perfil: para CADA menu_key existente no perfil
+--    'Operador', criar a linha do novo perfil com Pode Ver/Editar FALSO,
+--    EXCETO inscricao_movimentacao, onde Pode Ver fica verdadeiro (e
+--    pode_editar/suporta_edicao/ordem copiados do Operador).
 INSERT INTO public.permissoes_perfil (perfil, menu_key, menu_label, pode_ver, pode_editar, suporta_edicao, ordem)
-SELECT v.perfil, v.menu_key, v.menu_label, v.pode_ver, v.pode_editar, v.suporta_edicao, v.ordem
-FROM (VALUES
-  ('painel', 'Painel de Início', false, false, false, 1),
-  ('inscricao_movimentacao', 'Inscrição para Processo de Movimentação', true, true, true, 13)
-) AS v(menu_key, menu_label, pode_ver, pode_editar, suporta_edicao, ordem)
-CROSS JOIN (SELECT 'Profissional Candidato'::text AS perfil) AS p
-ON CONFLICT (perfil, menu_key) DO UPDATE
-SET menu_label = EXCLUDED.menu_label,
-    pode_ver = EXCLUDED.pode_ver,
-    pode_editar = EXCLUDED.pode_editar,
-    suporta_edicao = EXCLUDED.suporta_edicao,
-    ordem = EXCLUDED.ordem;
+SELECT
+  'Profissional Candidato'::text AS perfil,
+  o.menu_key,
+  o.menu_label,
+  (o.menu_key = 'inscricao_movimentacao') AS pode_ver,
+  o.pode_editar,
+  o.suporta_edicao,
+  o.ordem
+FROM public.permissoes_perfil o
+WHERE o.perfil = 'Operador'
+ON CONFLICT (perfil, menu_key) DO NOTHING;
 
--- 3. Garantia extra: nenhuma outra linha do perfil com Pode Ver ativo.
+-- 3. Garantia extra: nenhuma outra linha do perfil com Pode Ver/Editar ativo.
 UPDATE public.permissoes_perfil
 SET pode_ver = false, pode_editar = false
 WHERE perfil = 'Profissional Candidato'

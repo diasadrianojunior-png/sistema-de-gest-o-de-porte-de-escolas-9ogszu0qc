@@ -234,7 +234,7 @@ export interface Escola {
   tipo_escola?: TipoEscola | null
 }
 
-export type PerfilUsuario = 'Administrador' | 'Operador'
+export type PerfilUsuario = 'Administrador' | 'Operador' | 'Profissional Candidato'
 export type EstadoUsuario = 'Ativo' | 'Inativo'
 
 export interface UsuarioSistema {
