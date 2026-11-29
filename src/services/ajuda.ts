@@ -742,7 +742,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     categoria: 'Processamento',
     path: '/processamento/inscricao-movimentacao',
     resumo:
-      'Inscrição do próprio usuário logado em Editais de Movimentação com inscrições abertas (Educação Especial ou Geral), com concordância com os termos do edital e confirmação na tela.',
+      'Inscrição do próprio usuário logado em Editais de Movimentação com inscrições abertas (Educação Especial ou Geral), com concordância com os termos do edital, confirmação na tela e possibilidade de CANCELAMENTO da própria inscrição enquanto o período estiver aberto.',
     secoes: [
       {
         titulo: 'Objetivo',
@@ -761,12 +761,23 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Marque a opção "Concordo com os termos do edital" — o botão Confirmar Inscrição só fica habilitado após marcar a concordância.',
           'Ao confirmar, a inscrição é gravada com identificador INS-XXXX, exibida na tela imediatamente e registrada na Auditoria; em seguida o sistema VOLTA ao passo 1, permitindo escolher outro edital para uma nova inscrição.',
           'Após confirmar, o edital já inscrito continua na lista com a marcação "✓ Você já está inscrito neste edital.".',
+          'Enquanto o período de inscrição estiver aberto, o edital já inscrito oferece o botão "Cancelar Inscrição" (veja a seção "Cancelar a própria inscrição" abaixo).',
+        ],
+      },
+      {
+        titulo: 'Cancelar a própria inscrição',
+        itens: [
+          'No passo 1, editais em que o usuário JÁ ESTÁ inscrito (marcação "✓ Você já está inscrito neste edital (INS-XXXX)") mostram o botão "Cancelar Inscrição".',
+          'O cancelamento só é possível enquanto o período de inscrição do edital estiver ABERTO (hoje dentro do período de Educação Especial ou do de Inscrição Geral): a lista do passo 1 só mostra editais abertos, portanto editais fora do período não oferecem o botão.',
+          'Ao clicar, um diálogo de confirmação explica que a inscrição INS-XXXX será cancelada e que, se quiser, o usuário poderá se inscrever novamente no mesmo edital enquanto o período estiver aberto. Use "Manter inscrição" para desistir ou "Cancelar Inscrição" para confirmar.',
+          'Ao confirmar, a inscrição do PRÓPRIO usuário é excluída (a exclusão é sempre filtrada pelo usuário logado — nunca afeta inscrição de outra pessoa) e o cancelamento é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Cancelamento), citando o número INS-XXXX e o edital.',
+          'Após cancelar, o edital volta a aparecer como "não inscrito" na lista (sem a marcação ✓) e pode ser inscrito novamente imediatamente, gerando um NOVO número INS-XXXX, enquanto o período estiver aberto.',
         ],
       },
       {
         titulo: 'Regras e dependências',
         itens: [
-          'Um usuário só pode se inscrever UMA vez em cada edital (bloqueio no banco, com mensagem amigável na tela).',
+          'Um usuário só pode se inscrever UMA vez em cada edital (bloqueio no banco, com mensagem amigável na tela); para trocar a inscrição, cancele a atual e inscreva-se de novo.',
           'A fase de inscrição é revalidada no momento de salvar: se o período encerrou enquanto a tela estava aberta, a inscrição é recusada.',
           'Os editais disponíveis vêm do módulo Editais de Movimentação (Cadastros Mestres); um edital sem período aberto hoje não aparece na lista.',
           'A inscrição fica na listagem "Minhas inscrições" da própria tela, com edital, fase e data.',
@@ -785,6 +796,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no novo grupo Processamento do Menu Principal.',
           'Cada inscrição confirmada é registrada na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Criação), com edital, fase e concordância com os termos.',
+          'O cancelamento da própria inscrição também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Cancelamento), com o número INS-XXXX, o edital e a fase.',
           'O envio do e-mail de confirmação também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação "Envio de E-mail de Confirmação"), com o status do envio (sucesso ou falha, com o motivo).',
         ],
       },

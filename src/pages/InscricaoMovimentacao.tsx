@@ -1,10 +1,27 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FileText, Loader2, CheckCircle2, ExternalLink, ClipboardCheck } from 'lucide-react'
+import {
+  FileText,
+  Loader2,
+  CheckCircle2,
+  ExternalLink,
+  ClipboardCheck,
+  XCircle,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
 import { useToast } from '@/hooks/use-toast'
 import {
@@ -14,6 +31,7 @@ import {
   rotuloFase,
   salvarInscricao,
   enviarEmailConfirmacaoInscricao,
+  cancelarInscricao,
 } from '@/services/inscricoes-movimentacao'
 import type { InscricaoMovimentacao } from '@/types/gestao-escolar'
 
@@ -25,6 +43,13 @@ import type { InscricaoMovimentacao } from '@/types/gestao-escolar'
  * o e-mail de confirmação é disparado de forma assíncrona (via conta SMTP ativa
  * do módulo Contas de E-mail) e o sistema VOLTA ao passo 1, permitindo nova
  * inscrição em outro edital.
+ *
+ * CANCELAMENTO: no passo 1, editais já inscritos (e ainda com período aberto —
+ * todo edital listado está aberto hoje) oferecem o botão "Cancelar Inscrição",
+ * com diálogo de confirmação; após confirmar, a inscrição do próprio usuário é
+ * excluída (DELETE filtrado por id + user_id), registrada na Auditoria e a
+ * listagem é recarregada — o edital volta a "não inscrito", podendo ser
+ * inscrito novamente enquanto o período estiver aberto.
  *
  * O edital selecionado e o passo atual são persistidos em sessionStorage: se o
  * usuário abrir o PDF em outra aba e voltar (com remontagem do componente), a
@@ -51,11 +76,26 @@ export default function InscricaoMovimentacao() {
   const [confirmada, setConfirmada] = useState<{ identificador: string } | null>(null)
   const [avisoEmail, setAvisoEmail] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const [cancelando, setCancelando] = useState(false)
+  const [dialogoCancelamento, setDialogoCancelamento] = useState<{
+    inscricao: InscricaoMovimentacao
+    edital: EditalAberto
+  } | null>(null)
 
   const inscricaoExistente = useMemo(() => {
     if (!editalSelecionado) return null
     return inscricoes.find((i) => i.edital_id === editalSelecionado.id) ?? null
   }, [editalSelecionado, inscricoes])
+
+  /**
+   * Passo 1: a inscrição de cada edital listado vem de listarMinhasInscricoes()
+   * (filtrada por user_id no serviço) — logo é sempre do próprio usuário logado.
+   */
+  const minhasInscricoesPorEdital = useMemo(() => {
+    const mapa = new Map<string, InscricaoMovimentacao>()
+    inscricoes.forEach((i) => mapa.set(i.edital_id, i))
+    return mapa
+  }, [inscricoes])
 
   const carregar = async () => {
     setCarregando(true)
@@ -162,6 +202,38 @@ export default function InscricaoMovimentacao() {
     }
   }
 
+  const confirmarCancelamento = async () => {
+    if (!dialogoCancelamento || cancelando) return
+    const { inscricao, edital } = dialogoCancelamento
+    setCancelando(true)
+    setErro(null)
+    try {
+      await cancelarInscricao({ inscricao, edital })
+
+      setDialogoCancelamento(null)
+
+      // Reutiliza o carregamento existente: o edital volta a "não inscrito" na
+      // listagem (sem a marcação ✓), podendo ser inscrito de novo enquanto o
+      // período estiver aberto.
+      const minhas = await listarMinhasInscricoes()
+      setInscricoes(minhas)
+      setConfirmada(null)
+
+      toast({
+        title: 'Inscrição cancelada',
+        description: `Inscrição ${inscricao.identificador} cancelada com sucesso.`,
+      })
+    } catch (e) {
+      const mensagem =
+        e instanceof Error ? e.message : 'Não foi possível cancelar sua inscrição. Tente novamente.'
+      setDialogoCancelamento(null)
+      setErro(mensagem)
+      toast({ title: 'Erro ao cancelar inscrição', description: mensagem, variant: 'destructive' })
+    } finally {
+      setCancelando(false)
+    }
+  }
+
   return (
     <div className="min-h-dvh bg-slate-50">
       <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-4">
@@ -238,7 +310,7 @@ export default function InscricaoMovimentacao() {
                 ) : (
                   editais.map((edital) => {
                     const selecionado = editalSelecionado?.id === edital.id
-                    const jaInscrito = inscricoes.some((i) => i.edital_id === edital.id)
+                    const minhaInscricao = minhasInscricoesPorEdital.get(edital.id) ?? null
                     return (
                       <div
                         key={edital.id}
@@ -271,10 +343,31 @@ export default function InscricaoMovimentacao() {
                               {dataBonita(edital.data_inicio_inscricao_geral)} a{' '}
                               {dataBonita(edital.data_termino_inscricao_geral)}
                             </p>
-                            {jaInscrito && (
-                              <p className="text-xs font-semibold text-green-700 mt-1">
-                                ✓ Você já está inscrito neste edital.
-                              </p>
+                            {minhaInscricao && (
+                              <div className="flex items-center justify-between gap-2 flex-wrap mt-1">
+                                <p className="text-xs font-semibold text-green-700">
+                                  ✓ Você já está inscrito neste edital (
+                                  {minhaInscricao.identificador}).
+                                </p>
+                                {/* Cancelamento disponível SOMENTE com período aberto: a
+                                    lista do passo 1 só contém editais abertos hoje, então o
+                                    botão nunca aparece para edital fora do período. */}
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="gap-1.5 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+                                  disabled={cancelando}
+                                  onClick={() =>
+                                    setDialogoCancelamento({
+                                      inscricao: minhaInscricao,
+                                      edital,
+                                    })
+                                  }
+                                >
+                                  <XCircle className="w-4 h-4" />
+                                  Cancelar Inscrição
+                                </Button>
+                              </div>
                             )}
                           </div>
                         </div>
@@ -335,7 +428,8 @@ export default function InscricaoMovimentacao() {
                       <AlertDescription className="text-amber-800">
                         Já existe uma inscrição sua neste edital (inscrição{' '}
                         <strong>{inscricaoExistente.identificador}</strong>). Não é possível se
-                        inscrever mais de uma vez no mesmo edital.
+                        inscrever mais de uma vez no mesmo edital — para se inscrever novamente,
+                        cancele a inscrição no passo 1 enquanto o período estiver aberto.
                       </AlertDescription>
                     </Alert>
                   )}
@@ -370,6 +464,55 @@ export default function InscricaoMovimentacao() {
           </>
         )}
       </div>
+
+      {/* Diálogo de confirmação do cancelamento da própria inscrição */}
+      <AlertDialog
+        open={dialogoCancelamento !== null}
+        onOpenChange={(aberto) => {
+          if (!aberto && !cancelando) setDialogoCancelamento(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancelar Inscrição</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                <p>
+                  Sua inscrição{' '}
+                  <strong className="text-foreground">
+                    {dialogoCancelamento?.inscricao.identificador}
+                  </strong>{' '}
+                  no edital{' '}
+                  <strong className="text-foreground">
+                    {dialogoCancelamento?.edital.identificador} (Edital nº{' '}
+                    {dialogoCancelamento?.edital.numero_edital}, Ano Letivo{' '}
+                    {dialogoCancelamento?.edital.ano_letivo})
+                  </strong>{' '}
+                  será cancelada e removida do processo de movimentação.
+                </p>
+                <p>
+                  Enquanto o período de inscrição deste edital estiver aberto, você poderá se
+                  inscrever novamente nele, se quiser.
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancelando}>Manter inscrição</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-600"
+              disabled={cancelando}
+              onClick={(e) => {
+                e.preventDefault()
+                void confirmarCancelamento()
+              }}
+            >
+              {cancelando && <Loader2 className="w-4 h-4 animate-spin" />}
+              {cancelando ? 'Cancelando...' : 'Cancelar Inscrição'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

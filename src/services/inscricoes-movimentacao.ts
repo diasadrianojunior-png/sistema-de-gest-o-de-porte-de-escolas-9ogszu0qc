@@ -216,6 +216,64 @@ export async function salvarInscricao(input: {
   return { id: (data as any).id, identificador: (data as any).identificador }
 }
 
+/**
+ * Cancela a inscrição do PRÓPRIO usuário logado em um edital.
+ *
+ * Segurança: o DELETE é sempre filtrado por id da inscrição E user_id do
+ * usuário autenticado — nunca exclui inscrição de outro usuário. Se a
+ * inscrição já não existir mais (ou não pertencer ao usuário), nada é
+ * excluído e um erro amigável é lançado.
+ */
+export async function cancelarInscricao(input: {
+  inscricao: InscricaoMovimentacao
+  edital: EditalAberto
+}): Promise<void> {
+  const { data: userData, error: erroUser } = await db.auth.getUser()
+  if (erroUser || !userData?.user) {
+    throw new Error('Sessão expirada. Faça login novamente para cancelar sua inscrição.')
+  }
+
+  const { data, error } = await db
+    .from(TABELA)
+    .delete()
+    .eq('id', input.inscricao.id)
+    .eq('user_id', userData.user.id)
+    .select('id, identificador')
+
+  if (error) {
+    console.error('Erro ao cancelar inscrição:', error)
+    throw new Error(error.message || 'Não foi possível cancelar sua inscrição. Tente novamente.')
+  }
+
+  if (!data || data.length === 0) {
+    throw new Error(
+      'Esta inscrição não foi encontrada para o seu usuário. ' +
+        'Ela pode já ter sido cancelada — recarregue a página.',
+    )
+  }
+
+  await registrarAuditoria({
+    entidade: 'Inscrição para Processo de Movimentação',
+    acao: 'Cancelamento',
+    registro_codigo: input.inscricao.identificador,
+    descricao:
+      `Inscrição ${input.inscricao.identificador} CANCELADA pelo próprio usuário no edital ` +
+      `${input.edital.identificador} (Edital nº ${input.edital.numero_edital}, ` +
+      `Ano Letivo ${input.edital.ano_letivo}) — fase ${rotuloFase(input.edital.fase_atual)}.`,
+    detalhes: {
+      tipo_evento: 'inscricao_movimentacao',
+      acao: 'cancelamento_inscricao',
+      inscricao_id: input.inscricao.id,
+      identificador: input.inscricao.identificador,
+      edital_id: input.edital.id,
+      edital_identificador: input.edital.identificador,
+      numero_edital: input.edital.numero_edital,
+      ano_letivo: input.edital.ano_letivo,
+      fase: input.edital.fase_atual,
+    },
+  })
+}
+
 export interface ResultadoEnvioEmail {
   sucesso: boolean
   mensagem: string
