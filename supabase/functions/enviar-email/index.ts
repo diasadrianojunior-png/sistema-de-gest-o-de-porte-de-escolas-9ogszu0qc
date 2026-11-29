@@ -4,7 +4,8 @@ import nodemailer from 'npm:nodemailer@6.9.16'
 import { corsHeaders } from '../_shared/cors.ts'
 
 /**
- * Envia o e-mail de confirmação de inscrição no Processo de Movimentação.
+ * Envia o e-mail da inscrição no Processo de Movimentação — de confirmação
+ * (inclusão) OU de cancelamento, conforme o campo `acao` do payload.
  *
  * Regras de segurança:
  * - O JWT do usuário logado é OBRIGATÓRIO (Authorization: Bearer <token>) e é
@@ -15,10 +16,12 @@ import { corsHeaders } from '../_shared/cors.ts'
  *   via RPC obter_conta_smtp_ativa, que decripta a senha com pgcrypto).
  *
  * Payload esperado (apenas dados de conteúdo do e-mail, nunca destinatário):
- * { identificador, edital_identificador, numero_edital, ano_letivo, fase }
+ * { acao: 'confirmacao' | 'cancelamento', identificador, edital_identificador,
+ *   numero_edital, ano_letivo, fase }
  */
 
-interface PayloadConfirmacao {
+interface PayloadInscricao {
+  acao?: 'confirmacao' | 'cancelamento'
   identificador?: string
   edital_identificador?: string
   numero_edital?: string
@@ -90,7 +93,9 @@ Deno.serve(async (req: Request) => {
       )
     }
 
-    const body: PayloadConfirmacao = await req.json().catch(() => ({}))
+    const body: PayloadInscricao = await req.json().catch(() => ({}))
+    const acao: 'confirmacao' | 'cancelamento' =
+      body.acao === 'cancelamento' ? 'cancelamento' : 'confirmacao'
 
     // 2. Conta SMTP ativa (senha decriptada pelo RPC, SECURITY DEFINER, só service_role).
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -123,24 +128,43 @@ Deno.serve(async (req: Request) => {
     const anoLetivo = body.ano_letivo ? String(body.ano_letivo) : '—'
     const fase = body.fase || '—'
 
-    const emailSubject =
-      'Confirmação de Inscrição - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
+    const ehCancelamento = acao === 'cancelamento'
 
-    const emailText = [
-      'Olá,',
-      '',
-      `Sua inscrição no Processo de Movimentação foi ACEITA E REGISTRADA com sucesso.`,
-      '',
-      `Inscrição: ${inscricaoId}`,
-      `Edital: ${editalIdent} (Edital nº ${editalNum}, Ano Letivo ${anoLetivo})`,
-      `Fase: ${fase}`,
-      '',
-      'Fique atento(a): você pode receber próximos e-mails do sistema com informações',
-      'e etapas do processo de movimentação.',
-      '',
-      'Atenciosamente,',
-      senderName,
-    ].join('\n')
+    const emailSubject = ehCancelamento
+      ? 'Cancelamento de Inscrição - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
+      : 'Confirmação de Inscrição - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
+
+    const emailText = ehCancelamento
+      ? [
+          'Olá,',
+          '',
+          'Sua inscrição no Processo de Movimentação foi CANCELADA a seu pedido.',
+          '',
+          `Inscrição cancelada: ${inscricaoId}`,
+          `Edital: ${editalIdent} (Edital nº ${editalNum}, Ano Letivo ${anoLetivo})`,
+          `Fase: ${fase}`,
+          '',
+          'Enquanto o período de inscrição deste edital estiver aberto, você poderá',
+          'acessar o sistema e se inscrever novamente no mesmo edital, se quiser.',
+          '',
+          'Atenciosamente,',
+          senderName,
+        ].join('\n')
+      : [
+          'Olá,',
+          '',
+          `Sua inscrição no Processo de Movimentação foi ACEITA E REGISTRADA com sucesso.`,
+          '',
+          `Inscrição: ${inscricaoId}`,
+          `Edital: ${editalIdent} (Edital nº ${editalNum}, Ano Letivo ${anoLetivo})`,
+          `Fase: ${fase}`,
+          '',
+          'Fique atento(a): você pode receber próximos e-mails do sistema com informações',
+          'e etapas do processo de movimentação.',
+          '',
+          'Atenciosamente,',
+          senderName,
+        ].join('\n')
 
     const emailHtml = `
       <!DOCTYPE html>
@@ -167,28 +191,38 @@ Deno.serve(async (req: Request) => {
                 </tr>
                 <tr>
                   <td style="padding: 32px;">
-                    <h2 style="margin: 0 0 16px 0; color: #0f172a; font-size: 17px; font-weight: 600;">
-                      Inscrição aceita e registrada
-                    </h2>
-                    <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #334155;">
-                      Olá,
-                    </p>
-                    <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #334155;">
-                      Sua inscrição no <strong>Processo de Movimentação</strong> foi
-                      <strong>aceita e registrada</strong> com sucesso. Guarde o número da inscrição:
-                    </p>
-                    <p style="margin: 0 0 20px 0; font-size: 20px; font-weight: 700; color: #0B2545;">
-                      ${inscricaoId}
-                    </p>
-                    <table width="100%" cellpadding="6" cellspacing="0" style="border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; color: #334155; margin-bottom: 20px;">
-                      <tr><td style="font-weight: 600;">Edital</td><td>${editalIdent} (Edital nº ${editalNum})</td></tr>
-                      <tr><td style="font-weight: 600;">Ano Letivo</td><td>${anoLetivo}</td></tr>
-                      <tr><td style="font-weight: 600;">Fase</td><td>${fase}</td></tr>
-                    </table>
-                    <p style="margin: 0 0 12px 0; font-size: 14px; line-height: 1.6; color: #334155;">
-                      <strong>Fique atento(a) aos próximos e-mails</strong> que você pode receber do
-                      sistema com informações e etapas do processo de movimentação.
-                    </p>
+                   <h2 style="margin: 0 0 16px 0; color: #0f172a; font-size: 17px; font-weight: 600;">
+                    ${ehCancelamento ? 'Inscrição cancelada' : 'Inscrição aceita e registrada'}
+                  </h2>
+                   <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #334155;">
+                     Olá,
+                   </p>
+                   <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #334155;">
+                    ${
+                      ehCancelamento
+                        ? 'Sua inscrição no <strong>Processo de Movimentação</strong> foi ' +
+                          '<strong>CANCELADA a seu pedido</strong>. O número da inscrição cancelada é:'
+                        : 'Sua inscrição no <strong>Processo de Movimentação</strong> foi ' +
+                          '<strong>aceita e registrada</strong> com sucesso. Guarde o número da inscrição:'
+                    }
+                   </p>
+                   <p style="margin: 0 0 20px 0; font-size: 20px; font-weight: 700; color: #0B2545;">
+                     ${inscricaoId}
+                   </p>
+                   <table width="100%" cellpadding="6" cellspacing="0" style="border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; color: #334155; margin-bottom: 20px;">
+                     <tr><td style="font-weight: 600;">Edital</td><td>${editalIdent} (Edital nº ${editalNum})</td></tr>
+                     <tr><td style="font-weight: 600;">Ano Letivo</td><td>${anoLetivo}</td></tr>
+                     <tr><td style="font-weight: 600;">Fase</td><td>${fase}</td></tr>
+                   </table>
+                   <p style="margin: 0 0 12px 0; font-size: 14px; line-height: 1.6; color: #334155;">
+                    ${
+                      ehCancelamento
+                        ? '<strong>Enquanto o período de inscrição deste edital estiver aberto</strong>, ' +
+                          'você poderá acessar o sistema e se inscrever novamente no mesmo edital, se quiser.'
+                        : '<strong>Fique atento(a) aos próximos e-mails</strong> que você pode receber do ' +
+                          'sistema com informações e etapas do processo de movimentação.'
+                    }
+                   </p>
                   </td>
                 </tr>
                 <tr>
@@ -246,16 +280,19 @@ Deno.serve(async (req: Request) => {
     try {
       await adminClient.from('auditoria').insert({
         entidade: 'Inscrição para Processo de Movimentação',
-        acao: 'Envio de E-mail de Confirmação',
+        acao: ehCancelamento ? 'Envio de E-mail de Cancelamento' : 'Envio de E-mail de Confirmação',
         registro_codigo: inscricaoId,
         descricao: smtpEnviado
-          ? `E-mail de confirmação da inscrição ${inscricaoId} (edital ${editalIdent}) enviado para ${destinatario} via conta ${contaAtiva.codigo} (${contaAtiva.descricao}).`
-          : `Falha ao enviar o e-mail de confirmação da inscrição ${inscricaoId} (edital ${editalIdent}) para ${destinatario} via conta ${contaAtiva.codigo} (${contaAtiva.descricao}): ${smtpErro || 'erro desconhecido'}.`,
+          ? `E-mail de ${ehCancelamento ? 'cancelamento' : 'confirmação'} da inscrição ${inscricaoId} (edital ${editalIdent}) enviado para ${destinatario} via conta ${contaAtiva.codigo} (${contaAtiva.descricao}).`
+          : `Falha ao enviar o e-mail de ${ehCancelamento ? 'cancelamento' : 'confirmação'} da inscrição ${inscricaoId} (edital ${editalIdent}) para ${destinatario} via conta ${contaAtiva.codigo} (${contaAtiva.descricao}): ${smtpErro || 'erro desconhecido'}.`,
         usuario_id: user.id,
         usuario_nome: user.user_metadata?.full_name || user.user_metadata?.name || destinatario,
         usuario_email: destinatario,
         detalhes: {
-          tipo_evento: 'envio_email_confirmacao_inscricao',
+          tipo_evento: ehCancelamento
+            ? 'envio_email_cancelamento_inscricao'
+            : 'envio_email_confirmacao_inscricao',
+          acao_email: acao,
           inscricao_identificador: inscricaoId,
           edital_identificador: editalIdent,
           numero_edital: editalNum,
@@ -308,7 +345,11 @@ Deno.serve(async (req: Request) => {
     return new Response(
       JSON.stringify({
         success: false,
-        error: err?.message || 'Erro inesperado ao enviar o e-mail de confirmação.',
+        error:
+          err?.message ||
+          (ehCancelamento
+            ? 'Erro inesperado ao enviar o e-mail de cancelamento.'
+            : 'Erro inesperado ao enviar o e-mail de confirmação.'),
       }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )

@@ -769,9 +769,11 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'No passo 1, editais em que o usuário JÁ ESTÁ inscrito (marcação "✓ Você já está inscrito neste edital (INS-XXXX)") mostram o botão "Cancelar Inscrição".',
           'O cancelamento só é possível enquanto o período de inscrição do edital estiver ABERTO (hoje dentro do período de Educação Especial ou do de Inscrição Geral): a lista do passo 1 só mostra editais abertos, portanto editais fora do período não oferecem o botão.',
+          'No passo 2 (leitura do edital e concordância), se o usuário JÁ ESTIVER inscrito no edital selecionado, o aviso "Você já está inscrito neste edital" também oferece o botão "Cancelar Inscrição" — e o botão Confirmar Inscrição fica desabilitado enquanto a inscrição existir.',
           'Ao clicar, um diálogo de confirmação explica que a inscrição INS-XXXX será cancelada e que, se quiser, o usuário poderá se inscrever novamente no mesmo edital enquanto o período estiver aberto. Use "Manter inscrição" para desistir ou "Cancelar Inscrição" para confirmar.',
           'Ao confirmar, a inscrição do PRÓPRIO usuário é excluída (a exclusão é sempre filtrada pelo usuário logado — nunca afeta inscrição de outra pessoa) e o cancelamento é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Cancelamento), citando o número INS-XXXX e o edital.',
           'Após cancelar, o edital volta a aparecer como "não inscrito" na lista (sem a marcação ✓) e pode ser inscrito novamente imediatamente, gerando um NOVO número INS-XXXX, enquanto o período estiver aberto.',
+          'Ao cancelar, o sistema envia um E-MAIL DE CANCELAMENTO para o e-mail cadastrado do usuário logado (conta SMTP ativa do módulo Contas de E-mail), informando o número da inscrição cancelada, o edital e a fase.',
         ],
       },
       {
@@ -784,8 +786,9 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         ],
       },
       {
-        titulo: 'E-mail de confirmação',
+        titulo: 'E-mails de confirmação e cancelamento',
         itens: [
+          'O CANCELAMENTO da inscrição também dispara e-mail, de forma ASSÍNCRONA: o cancelamento nunca é bloqueado nem desfeito por falha no envio — se o e-mail não puder ser entregue, a tela mostra um aviso amigável pedindo para verificar a conta de e-mail ativa no módulo Contas de E-mail.',
           'Ao confirmar a inscrição, o sistema envia um e-mail para o e-mail cadastrado do usuário logado, informando que a inscrição foi aceita e registrada e pedindo que fique atento aos próximos e-mails do sistema.',
           'O envio usa a conta SMTP ATIVA do módulo Contas de E-mail (Administração do Sistema).',
           'Se o envio falhar — inclusive se não houver conta ativa configurada — a inscrição permanece SALVA e a tela mostra um aviso claro pedindo para verificar a conta de e-mail ativa no módulo Contas de E-mail.',
@@ -798,6 +801,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Cada inscrição confirmada é registrada na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Criação), com edital, fase e concordância com os termos.',
           'O cancelamento da própria inscrição também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Cancelamento), com o número INS-XXXX, o edital e a fase.',
           'O envio do e-mail de confirmação também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação "Envio de E-mail de Confirmação"), com o status do envio (sucesso ou falha, com o motivo).',
+          'O envio do e-mail de cancelamento segue o mesmo padrão, registrado na Auditoria com a ação "Envio de E-mail de Cancelamento" (sucesso ou falha, com o motivo).',
         ],
       },
     ],

@@ -218,11 +218,41 @@ export default function InscricaoMovimentacao() {
       const minhas = await listarMinhasInscricoes()
       setInscricoes(minhas)
       setConfirmada(null)
+      // Se o usuário estava no passo 2 deste edital, volta ao passo 1 — o edital
+      // não está mais inscrito e o passo 2 serve para nova inscrição.
+      if (editalSelecionado?.id === edital.id) {
+        selecionarEdital(null)
+      }
 
       toast({
         title: 'Inscrição cancelada',
         description: `Inscrição ${inscricao.identificador} cancelada com sucesso.`,
       })
+
+      // E-mail de cancelamento: disparo ASSÍNCRONO — nunca bloqueia nem desfaz o
+      // cancelamento; se falhar, mostra aviso amigável (mesmo padrão do e-mail
+      // de confirmação da inscrição).
+      void enviarEmailConfirmacaoInscricao(
+        {
+          identificador: inscricao.identificador,
+          edital_identificador: edital.identificador,
+          numero_edital: edital.numero_edital,
+          ano_letivo: edital.ano_letivo,
+          fase: rotuloFase(edital.fase_atual),
+        },
+        'cancelamento',
+      )
+        .then((envio) => {
+          if (!envio.sucesso) {
+            setAvisoEmail(envio.mensagem)
+          }
+        })
+        .catch(() => {
+          setAvisoEmail(
+            'Inscrição cancelada! Porém o e-mail de cancelamento não pôde ser enviado ' +
+              '(verifique a conta de e-mail ativa no módulo Contas de E-mail).',
+          )
+        })
     } catch (e) {
       const mensagem =
         e instanceof Error ? e.message : 'Não foi possível cancelar sua inscrição. Tente novamente.'
@@ -426,10 +456,28 @@ export default function InscricaoMovimentacao() {
                         Você já está inscrito neste edital
                       </AlertTitle>
                       <AlertDescription className="text-amber-800">
-                        Já existe uma inscrição sua neste edital (inscrição{' '}
-                        <strong>{inscricaoExistente.identificador}</strong>). Não é possível se
-                        inscrever mais de uma vez no mesmo edital — para se inscrever novamente,
-                        cancele a inscrição no passo 1 enquanto o período estiver aberto.
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span>
+                            Já existe uma inscrição sua neste edital (inscrição{' '}
+                            <strong>{inscricaoExistente.identificador}</strong>). Não é possível se
+                            inscrever mais de uma vez no mesmo edital.
+                          </span>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-1.5 border-red-200 bg-white text-red-700 hover:bg-red-50 hover:text-red-800"
+                            disabled={cancelando}
+                            onClick={() =>
+                              setDialogoCancelamento({
+                                inscricao: inscricaoExistente,
+                                edital: editalSelecionado,
+                              })
+                            }
+                          >
+                            <XCircle className="w-4 h-4" />
+                            Cancelar Inscrição
+                          </Button>
+                        </div>
                       </AlertDescription>
                     </Alert>
                   )}
@@ -451,7 +499,7 @@ export default function InscricaoMovimentacao() {
                   <div className="flex justify-end">
                     <Button
                       onClick={confirmarInscricao}
-                      disabled={!concordou || salvando}
+                      disabled={!concordou || salvando || !!inscricaoExistente}
                       className="gap-2"
                     >
                       {salvando && <Loader2 className="w-4 h-4 animate-spin" />}

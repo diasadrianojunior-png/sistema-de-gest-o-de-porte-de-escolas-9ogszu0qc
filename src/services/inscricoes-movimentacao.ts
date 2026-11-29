@@ -280,21 +280,27 @@ export interface ResultadoEnvioEmail {
 }
 
 /**
- * Dispara o e-mail de confirmação da inscrição pela edge function `enviar-email`.
+ * Dispara o e-mail de confirmação OU de cancelamento da inscrição pela edge
+ * function `enviar-email` (campo `acao` do payload: 'confirmacao' ou
+ * 'cancelamento' — o padrão, quando ausente, é confirmação).
  *
  * A edge function exige o JWT do usuário logado, envia SOMENTE para o e-mail do
  * próprio usuário autenticado (nunca um destinatário vindo do payload) e usa a
  * conta SMTP ativa do módulo Contas de E-mail. Se falhar (ou não haver conta
  * ativa), retorna { sucesso: false } com mensagem amigável — a inscrição já foi
- * salva e NÃO é afetada.
+ * salva/cancelada e NÃO é afetada.
  */
-export async function enviarEmailConfirmacaoInscricao(payload: {
-  identificador: string
-  edital_identificador: string
-  numero_edital: string
-  ano_letivo: string | number
-  fase: string
-}): Promise<ResultadoEnvioEmail> {
+export async function enviarEmailConfirmacaoInscricao(
+  payload: {
+    identificador: string
+    edital_identificador: string
+    numero_edital: string
+    ano_letivo: string | number
+    fase: string
+  },
+  acao: 'confirmacao' | 'cancelamento' = 'confirmacao',
+): Promise<ResultadoEnvioEmail> {
+  const rotuloAcao = acao === 'cancelamento' ? 'cancelamento' : 'confirmação'
   try {
     const { data: sessao, error: erroSessao } = await db.auth.getSession()
     const token = sessao?.session?.access_token
@@ -302,8 +308,8 @@ export async function enviarEmailConfirmacaoInscricao(payload: {
       return {
         sucesso: false,
         mensagem:
-          'Inscrição confirmada! Porém o e-mail de confirmação não pôde ser enviado ' +
-          '(sessão expirada — faça login novamente).',
+          `Inscrição ${acao === 'cancelamento' ? 'cancelada' : 'confirmada'}! Porém o e-mail de ` +
+          `${rotuloAcao} não pôde ser enviado (sessão expirada — faça login novamente).`,
       }
     }
 
@@ -314,30 +320,32 @@ export async function enviarEmailConfirmacaoInscricao(payload: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, acao }),
     })
 
     const corpo: any = await resposta.json().catch(() => ({}))
 
     if (!resposta.ok || !corpo?.success) {
-      console.warn('Falha ao enviar e-mail de confirmação:', resposta.status, corpo)
+      console.warn(`Falha ao enviar e-mail de ${rotuloAcao}:`, resposta.status, corpo)
       return {
         sucesso: false,
         mensagem:
           corpo?.error ||
-          'Inscrição confirmada! Porém o e-mail de confirmação não pôde ser enviado ' +
-            '(verifique a conta de e-mail ativa no módulo Contas de E-mail).',
+          `Inscrição ${acao === 'cancelamento' ? 'cancelada' : 'confirmada'}! Porém o e-mail de ` +
+            `${rotuloAcao} não pôde ser enviado (verifique a conta de e-mail ativa no módulo ` +
+            'Contas de E-mail).',
       }
     }
 
-    return { sucesso: true, mensagem: corpo?.message || 'E-mail de confirmação enviado.' }
+    return { sucesso: true, mensagem: corpo?.message || `E-mail de ${rotuloAcao} enviado.` }
   } catch (e) {
-    console.warn('Exceção ao disparar e-mail de confirmação:', e)
+    console.warn(`Exceção ao disparar e-mail de ${rotuloAcao}:`, e)
     return {
       sucesso: false,
       mensagem:
-        'Inscrição confirmada! Porém o e-mail de confirmação não pôde ser enviado ' +
-        '(verifique a conta de e-mail ativa no módulo Contas de E-mail).',
+        `Inscrição ${acao === 'cancelamento' ? 'cancelada' : 'confirmada'}! Porém o e-mail de ` +
+        `${rotuloAcao} não pôde ser enviado (verifique a conta de e-mail ativa no módulo ` +
+        'Contas de E-mail).',
     }
   }
 }
