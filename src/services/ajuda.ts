@@ -657,6 +657,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Identificador do registro: gerado automaticamente pelo sistema na gravação (padrão DIS-0001, DIS-0002, ...), não é digitado nem editável.',
           'Ano Letivo: obrigatório, selecionado no combobox padrão do sistema (o mesmo padrão das demais telas).',
           'Vaga: obrigatória, vinculada ao módulo Cadastro de Vagas — o seletor lista apenas as vagas do Ano Letivo selecionado (e das unidades permitidas ao operador).',
+          'Em todos os lugares onde a Vaga é apresentada (seletor do formulário, listagem e detalhe), o sistema exibe a Unidade Escolar da vaga e, quando a vaga tiver o atributo Turma preenchido, também a Turma (ex.: "VAG-0001 · EMEI Pequenos Passos · Turma 101-A").',
           'Profissional: obrigatório, vinculado ao módulo Profissionais — o seletor lista apenas profissionais ativos.',
         ],
       },
@@ -673,7 +674,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'O seletor de Vagas depende do Ano Letivo: ao mudar o ano, a vaga selecionada é limpa e a lista se atualiza (dependências dinâmicas entre cadastros).',
           'O mesmo par Ano Letivo + Vaga não pode ser cadastrado em duplicidade: a tentativa é bloqueada com mensagem amigável na tela.',
-          'Restrição por vínculo (módulo Vincula Usuário a Unidade Escolar): operador com vínculo vê e gerencia apenas registros das suas unidades; salvar para vaga de unidade fora do vínculo é bloqueado. Administrador e operador sem vínculo veem tudo.',
+          'Restrição por vínculo (módulo Vincula Usuário a Unidade Escolar): no seletor de Vagas e na listagem aparecem apenas as vagas das unidades permitidas ao operador; salvar para vaga de unidade fora do vínculo é bloqueado. Administrador e operador sem vínculo veem tudo.',
           'Exclusão sempre com confirmação ao operador; a listagem é atualizada após excluir.',
         ],
       },
@@ -681,7 +682,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         titulo: 'Permissões e auditoria',
         itens: [
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta.',
-          'Inclusões, alterações e exclusões são registradas na Auditoria, com os valores anteriores e novos (Ano Letivo, Vaga e Profissional) e quem/quando.',
+          'Inclusões, alterações e exclusões são registradas na Auditoria, com os valores anteriores e novos (Ano Letivo, Vaga com Unidade Escolar e Turma quando preenchida, e Profissional) e quem/quando.',
         ],
       },
     ],

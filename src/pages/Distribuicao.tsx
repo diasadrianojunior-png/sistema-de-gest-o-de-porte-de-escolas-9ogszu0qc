@@ -31,6 +31,7 @@ import {
   getProfissionaisParaDistribuicao,
   getVagasParaDistribuicao,
   ProfissionalOpcaoDistribuicao,
+  rotuloVagaComUnidadeTurma,
   salvarDistribuicao,
   VagaOpcaoDistribuicao,
 } from '@/services/distribuicao'
@@ -113,6 +114,7 @@ export default function Distribuicao() {
         String(r.ano_letivo).includes(texto) ||
         (r.vagas?.codigo ?? '').toLowerCase().includes(texto) ||
         (r.vagas?.unidades_escolares?.nome ?? '').toLowerCase().includes(texto) ||
+        (r.vagas?.turma?.nome ?? '').toLowerCase().includes(texto) ||
         (r.profissionais?.nome ?? '').toLowerCase().includes(texto) ||
         (r.profissionais?.codigo ?? '').toLowerCase().includes(texto),
     )
@@ -272,6 +274,8 @@ export default function Distribuicao() {
                     <TableHead className="w-32">Identificador</TableHead>
                     <TableHead className="w-28">Ano Letivo</TableHead>
                     <TableHead>Vaga</TableHead>
+                    <TableHead>Unidade Escolar</TableHead>
+                    <TableHead>Turma</TableHead>
                     <TableHead>Profissional</TableHead>
                     {podeEditar && <TableHead className="w-40 text-right">Ações</TableHead>}
                   </TableRow>
@@ -284,11 +288,23 @@ export default function Distribuicao() {
                       <TableCell>
                         <span className="font-mono text-xs">{r.vagas?.codigo ?? '—'}</span>
                         <span className="ml-2 text-xs text-slate-500">
-                          {r.vagas?.unidades_escolares?.nome ?? ''}
-                          {r.vagas?.modalidade
-                            ? ` · ${rotuloModalidadeVaga(r.vagas.modalidade)}`
-                            : ''}
+                          {r.vagas?.modalidade ? rotuloModalidadeVaga(r.vagas.modalidade) : ''}
                         </span>
+                      </TableCell>
+                      <TableCell>{r.vagas?.unidades_escolares?.nome ?? '—'}</TableCell>
+                      <TableCell>
+                        {r.vagas?.turma?.nome ? (
+                          <span>
+                            {r.vagas.turma.nome}
+                            {r.vagas.turma.codigo ? (
+                              <span className="ml-1 text-xs text-slate-500">
+                                ({r.vagas.turma.codigo})
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </TableCell>
                       <TableCell className="font-medium">
                         {r.profissionais?.nome ?? '—'}
@@ -386,8 +402,7 @@ export default function Distribuicao() {
                 </option>
                 {vagasDoAnoSelecionado.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.codigo ?? 'Sem código'}
-                    {` — ${v.unidade_nome ?? 'Unidade não informada'}`}
+                    {rotuloVagaComUnidadeTurma(v)}
                     {` — ${rotuloModalidadeVaga(v.modalidade)}`}
                     {v.periodo ? ` — ${rotuloPeriodoVaga(v.periodo)}` : ''}
                   </option>
@@ -401,6 +416,16 @@ export default function Distribuicao() {
               )}
               {vagaSelecionada && (
                 <p className="text-xs text-slate-500">
+                  Unidade Escolar da vaga:{' '}
+                  <span className="font-medium">
+                    {vagaSelecionada.unidade_nome ?? 'não informada'}
+                  </span>
+                  {vagaSelecionada.turma_nome
+                    ? ` · Turma: ${vagaSelecionada.turma_nome}${
+                        vagaSelecionada.turma_codigo ? ` (${vagaSelecionada.turma_codigo})` : ''
+                      }`
+                    : ''}
+                  {' — '}
                   Modalidade da vaga:{' '}
                   <span className="font-medium">
                     {rotuloModalidadeVaga(vagaSelecionada.modalidade)}

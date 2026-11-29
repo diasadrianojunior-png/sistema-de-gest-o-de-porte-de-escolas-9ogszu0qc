@@ -16,6 +16,7 @@ export interface Distribuicao {
     periodo: string | null
     unidade_escolar_id: string
     unidades_escolares?: { nome: string; codigo: string | null } | null
+    turma?: { nome: string; codigo: string | null } | null
   } | null
   profissionais?: { nome: string; codigo: string | null } | null
 }
@@ -28,6 +29,21 @@ export interface VagaOpcaoDistribuicao {
   periodo: string | null
   unidade_escolar_id: string
   unidade_nome: string | null
+  turma_id: string | null
+  turma_nome: string | null
+  turma_codigo: string | null
+}
+
+/** Rótulo da vaga com Unidade Escolar e (quando preenchida) Turma — ex.: "VAG-0001 · EMEI Pequenos Passos · Turma 101-A". */
+export function rotuloVagaComUnidadeTurma(v: {
+  codigo: string | null
+  unidade_nome?: string | null
+  turma_nome?: string | null
+}): string {
+  let rotulo = v.codigo ?? 'Sem código'
+  if (v.unidade_nome) rotulo += ` · ${v.unidade_nome}`
+  if (v.turma_nome) rotulo += ` · Turma ${v.turma_nome}`
+  return rotulo
 }
 
 export interface ProfissionalOpcaoDistribuicao {
@@ -46,11 +62,21 @@ export interface SalvarDistribuicaoInput {
 
 const ENTIDADE_AUDITORIA = 'Distribuição'
 
+function detalheVaga(v: Distribuicao['vagas']): string | null {
+  if (!v) return null
+  const partes: string[] = []
+  if (v.codigo) partes.push(v.codigo)
+  if (v.unidades_escolares?.nome) partes.push(v.unidades_escolares.nome)
+  if (v.turma?.nome) partes.push(`Turma ${v.turma.nome}`)
+  return partes.length > 0 ? partes.join(' · ') : null
+}
+
 const SELECT_COM_RELACOES = `
   *,
   vagas:vaga(
     codigo, modalidade, periodo, unidade_escolar_id,
-    unidades_escolares:unidades_escolares(nome, codigo)
+    unidades_escolares:unidades_escolares(nome, codigo),
+    turma:turma_id(nome, codigo)
   ),
   profissionais(nome, codigo)
 `
@@ -169,7 +195,7 @@ export async function getVagasParaDistribuicao(): Promise<VagaOpcaoDistribuicao[
   let query = (supabase as any)
     .from('vaga')
     .select(
-      'id, codigo, ano_letivo, modalidade, periodo, unidade_escolar_id, unidades_escolares(nome, codigo)',
+      'id, codigo, ano_letivo, modalidade, periodo, unidade_escolar_id, unidades_escolares(nome, codigo), turma:turma_id(id, nome, codigo)',
     )
     .order('ano_letivo', { ascending: false })
     .order('codigo', { ascending: true })
@@ -188,6 +214,9 @@ export async function getVagasParaDistribuicao(): Promise<VagaOpcaoDistribuicao[
     periodo: v.periodo ?? null,
     unidade_escolar_id: v.unidade_escolar_id,
     unidade_nome: v.unidades_escolares?.nome ?? null,
+    turma_id: v.turma?.id ?? null,
+    turma_nome: v.turma?.nome ?? null,
+    turma_codigo: v.turma?.codigo ?? null,
   })) as VagaOpcaoDistribuicao[]
 }
 
@@ -299,12 +328,12 @@ export async function salvarDistribuicao(input: SalvarDistribuicaoInput): Promis
       detalhes: {
         valoresAntigos: {
           ano_letivo: antigo?.ano_letivo ?? null,
-          vaga: antigo?.vagas?.codigo ?? null,
+          vaga: detalheVaga(antigo?.vagas),
           profissional: antigo?.profissionais?.nome ?? null,
         },
         valoresNovos: {
           ano_letivo: anoLetivo,
-          vaga: registro.vagas?.codigo ?? null,
+          vaga: detalheVaga(registro.vagas),
           profissional: registro.profissionais?.nome ?? null,
         },
       },
@@ -333,7 +362,7 @@ export async function salvarDistribuicao(input: SalvarDistribuicaoInput): Promis
       valoresAntigos: null,
       valoresNovos: {
         ano_letivo: anoLetivo,
-        vaga: registro.vagas?.codigo ?? null,
+        vaga: detalheVaga(registro.vagas),
         profissional: registro.profissionais?.nome ?? null,
       },
     },
@@ -365,7 +394,7 @@ export async function deleteDistribuicao(id: string): Promise<void> {
     detalhes: {
       valoresAntigos: {
         ano_letivo: registro?.ano_letivo ?? null,
-        vaga: registro?.vagas?.codigo ?? null,
+        vaga: detalheVaga(registro?.vagas),
         profissional: registro?.profissionais?.nome ?? null,
       },
       valoresNovos: null,
