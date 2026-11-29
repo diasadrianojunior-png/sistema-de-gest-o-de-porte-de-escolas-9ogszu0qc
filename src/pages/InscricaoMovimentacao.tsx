@@ -327,12 +327,24 @@ export default function InscricaoMovimentacao() {
                     </p>
                   )}
 
+                  {inscricaoExistente && (
+                    <Alert className="border-amber-200 bg-amber-50">
+                      <AlertTitle className="text-amber-800">
+                        Você já está inscrito neste edital
+                      </AlertTitle>
+                      <AlertDescription className="text-amber-800">
+                        Já existe uma inscrição sua neste edital (inscrição{' '}
+                        <strong>{inscricaoExistente.identificador}</strong>). Não é possível se
+                        inscrever mais de uma vez no mesmo edital.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
                   <div className="flex items-start gap-2.5 rounded-lg border border-slate-200 p-3 bg-slate-50">
                     <Checkbox
                       id="concordo-termos"
                       checked={concordou}
                       onCheckedChange={(v) => setConcordou(v === true)}
-                      disabled={Boolean(inscricaoExistente)}
                     />
                     <Label
                       htmlFor="concordo-termos"
@@ -345,7 +357,7 @@ export default function InscricaoMovimentacao() {
                   <div className="flex justify-end">
                     <Button
                       onClick={confirmarInscricao}
-                      disabled={!concordou || salvando || Boolean(inscricaoExistente)}
+                      disabled={!concordou || salvando}
                       className="gap-2"
                     >
                       {salvando && <Loader2 className="w-4 h-4 animate-spin" />}
