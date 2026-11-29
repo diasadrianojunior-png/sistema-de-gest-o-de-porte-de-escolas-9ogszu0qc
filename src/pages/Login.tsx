@@ -25,6 +25,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { supabase } from '@/lib/supabase/client'
 import { solicitarRedefinicaoSenha } from '@/services/recuperacao-senha'
 import { registrarAuditoria } from '@/services/auditoria'
+import { calcularDestinoPosLogin } from '@/services/destino-pos-login'
+import { AvisoSemModulosLiberados } from '@/components/AvisoSemModulosLiberados'
 
 /** Tipos de link de e-mail que devem abrir o formulário "Cadastrar Nova Senha". */
 const TIPOS_LINK_DEFINIR_SENHA = ['recovery', 'invite']
@@ -76,8 +78,32 @@ export default function Login() {
   // Alerta de sucesso geral na página (ex: confirmação concluída)
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null)
 
-  const { signIn, user, loading } = useAuth()
+  const { signIn, user, loading, carregandoPermissoes, isAdmin, permissoes, perfil } = useAuth()
   const navigate = useNavigate()
+
+  /**
+   * Define o destino após o login respeitando as permissões do usuário:
+   * Administrador/Operador com painel liberado seguem para o Painel de Início;
+   * perfis restritos vão para o primeiro módulo com pode_ver=true; usuário sem
+   * nenhum módulo liberado permanece na tela de espera amigável.
+   */
+  const navegarParaDestinoPosLogin = (replace: boolean) => {
+    const destino = calcularDestinoPosLogin(user, permissoes, isAdmin ? 'Administrador' : null)
+    if (destino.ok) {
+      navigate(destino.caminho, { replace })
+    }
+    // Quando destino.ok é false, o usuário sem módulos liberados permanece no
+    // Login, que exibe o AvisoSemModulosLiberados (orientação amigável).
+  }
+
+  // Usuário já autenticado cujo perfil ainda não tem nenhum módulo liberado:
+  // enquanto as permissões carregam, o Login exibe a espera padrão; quando a
+  // matriz confirma que não há pode_ver em nenhum menu, troca o formulário pelo
+  // aviso amigável (AvisoSemModulosLiberados) — sem erro técnico, sem beco.
+  const usuarioPendenteModulos =
+    Boolean(user) && !loading && !carregandoPermissoes && perfil !== 'Administrador'
+      ? !calcularDestinoPosLogin(user, permissoes, null).ok
+      : false
 
   // Tratamento de tokens de autenticação (convite, recuperação, confirmação de e-mail)
   useEffect(() => {
@@ -288,9 +314,10 @@ export default function Login() {
     // de senha não estiver aberto e a URL não for um link de recovery/invite —
     // nesse caso o usuário precisa definir a senha antes de entrar no sistema.
     if (!loading && user && !isResetPasswordModalOpen && !ehLinkDefinirSenha) {
-      navigate('/painel', { replace: true })
+      navegarParaDestinoPosLogin(true)
     }
-  }, [user, loading, navigate, isResetPasswordModalOpen, ehLinkDefinirSenha])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, loading, navigate, isResetPasswordModalOpen, ehLinkDefinirSenha, permissoes])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -332,7 +359,7 @@ export default function Login() {
           })
           .catch((err) => console.warn('Falha no import do serviço de auditoria:', err))
 
-        navigate('/painel')
+        navegarParaDestinoPosLogin(false)
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Erro inesperado durante o login.')
@@ -481,7 +508,7 @@ export default function Login() {
         // Limpa qualquer parâmetro remanescente do link de e-mail para que o
         // redirecionamento automático volte a funcionar normalmente.
         window.history.replaceState({}, document.title, window.location.pathname)
-        navigate('/painel', { replace: true })
+        navegarParaDestinoPosLogin(true)
       }, 1500)
     } catch (err: any) {
       setResetModalError(
@@ -494,300 +521,305 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-white mb-4 shadow-sm border border-slate-200">
-            <img
-              src="/logo-cambe.png"
-              alt="Brasão Oficial de Cambé"
-              className="w-16 h-16 object-contain"
-            />
+      {usuarioPendenteModulos && <AvisoSemModulosLiberados />}
+      <div className={usuarioPendenteModulos ? 'hidden' : 'w-full max-w-md'}>
+        <div className="w-full max-w-md">
+          <div className="text-center mb-8">
+            <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-white mb-4 shadow-sm border border-slate-200">
+              <img
+                src="/logo-cambe.png"
+                alt="Brasão Oficial de Cambé"
+                className="w-16 h-16 object-contain"
+              />
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Sistema de Gestão de Porte de Escolas
+            </h1>
+            <p className="text-xs font-semibold text-primary uppercase tracking-wider mt-1">
+              Município de Cambé · Paraná
+            </p>
+            <p className="text-sm text-slate-600 mt-0.5">
+              Plataforma administrativa para secretarias e redes de ensino
+            </p>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Sistema de Gestão de Porte de Escolas
-          </h1>
-          <p className="text-xs font-semibold text-primary uppercase tracking-wider mt-1">
-            Município de Cambé · Paraná
-          </p>
-          <p className="text-sm text-slate-600 mt-0.5">
-            Plataforma administrativa para secretarias e redes de ensino
-          </p>
+
+          <Card className="shadow-lg border-slate-200">
+            <CardHeader className="space-y-1 pb-4">
+              <CardTitle className="text-xl">Acessar o Sistema</CardTitle>
+              <CardDescription>
+                Informe seu e-mail e senha cadastrados para continuar
+              </CardDescription>
+            </CardHeader>
+
+            <form onSubmit={handleSubmit}>
+              <CardContent className="space-y-4">
+                {bannerSuccess && (
+                  <Alert className="border-green-200 bg-green-50 text-green-800">
+                    <CheckCircle2 className="h-4 w-4 text-green-600" />
+                    <AlertDescription className="text-xs leading-relaxed">
+                      {bannerSuccess}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {errorMessage && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{errorMessage}</AlertDescription>
+                  </Alert>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="email">E-mail</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    placeholder="nome@exemplo.com.br"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    disabled={isSubmitting}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password">Senha</Label>
+                    <button
+                      type="button"
+                      onClick={handleOpenForgotModal}
+                      className="text-xs text-primary hover:text-primary/80 hover:underline font-medium cursor-pointer"
+                    >
+                      Esqueci minha senha
+                    </button>
+                  </div>
+                  <Input
+                    id="password"
+                    type="password"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={isSubmitting}
+                    required
+                  />
+                </div>
+              </CardContent>
+
+              <CardFooter className="pt-2">
+                <Button type="submit" className="w-full gap-2" disabled={isSubmitting}>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Entrando no sistema...
+                    </>
+                  ) : (
+                    <>
+                      <LogIn className="w-4 h-4" />
+                      Entrar
+                    </>
+                  )}
+                </Button>
+              </CardFooter>
+            </form>
+          </Card>
         </div>
 
-        <Card className="shadow-lg border-slate-200">
-          <CardHeader className="space-y-1 pb-4">
-            <CardTitle className="text-xl">Acessar o Sistema</CardTitle>
-            <CardDescription>Informe seu e-mail e senha cadastrados para continuar</CardDescription>
-          </CardHeader>
+        {/* Modal Definir / Redefinir Nova Senha */}
+        <Dialog open={isResetPasswordModalOpen} onOpenChange={setIsResetPasswordModalOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <div className="flex items-center gap-2 text-primary">
+                <div className="p-2 rounded-lg bg-primary/10">
+                  <KeyRound className="w-5 h-5 text-primary" />
+                </div>
+                <DialogTitle className="text-lg">Cadastrar Nova Senha</DialogTitle>
+              </div>
+              <DialogDescription className="text-sm text-slate-600 pt-1">
+                Informe sua nova senha de acesso ao sistema para concluir a ativação ou redefinição
+                da conta.
+              </DialogDescription>
+            </DialogHeader>
 
-          <form onSubmit={handleSubmit}>
-            <CardContent className="space-y-4">
-              {bannerSuccess && (
-                <Alert className="border-green-200 bg-green-50 text-green-800">
-                  <CheckCircle2 className="h-4 w-4 text-green-600" />
+            <form onSubmit={handleResetPasswordSubmit} className="space-y-4 pt-2">
+              {resetModalError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
                   <AlertDescription className="text-xs leading-relaxed">
-                    {bannerSuccess}
+                    {resetModalError}
                   </AlertDescription>
                 </Alert>
               )}
 
-              {errorMessage && (
-                <Alert variant="destructive">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{errorMessage}</AlertDescription>
+              {resetModalSuccess && (
+                <Alert className="border-green-200 bg-green-50 text-green-800">
+                  <CheckCircle2 className="h-4 w-4 text-green-600" />
+                  <AlertTitle className="text-sm font-semibold text-green-900">Sucesso!</AlertTitle>
+                  <AlertDescription className="text-xs leading-relaxed text-green-800 mt-1">
+                    {resetModalSuccess} Redirecionando para o sistema...
+                  </AlertDescription>
                 </Alert>
               )}
 
-              <div className="space-y-2">
-                <Label htmlFor="email">E-mail</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="nome@exemplo.com.br"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={isSubmitting}
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="password">Senha</Label>
-                  <button
-                    type="button"
-                    onClick={handleOpenForgotModal}
-                    className="text-xs text-primary hover:text-primary/80 hover:underline font-medium cursor-pointer"
-                  >
-                    Esqueci minha senha
-                  </button>
-                </div>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={isSubmitting}
-                  required
-                />
-              </div>
-            </CardContent>
-
-            <CardFooter className="pt-2">
-              <Button type="submit" className="w-full gap-2" disabled={isSubmitting}>
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Entrando no sistema...
-                  </>
-                ) : (
-                  <>
-                    <LogIn className="w-4 h-4" />
-                    Entrar
-                  </>
-                )}
-              </Button>
-            </CardFooter>
-          </form>
-        </Card>
-      </div>
-
-      {/* Modal Definir / Redefinir Nova Senha */}
-      <Dialog open={isResetPasswordModalOpen} onOpenChange={setIsResetPasswordModalOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <div className="flex items-center gap-2 text-primary">
-              <div className="p-2 rounded-lg bg-primary/10">
-                <KeyRound className="w-5 h-5 text-primary" />
-              </div>
-              <DialogTitle className="text-lg">Cadastrar Nova Senha</DialogTitle>
-            </div>
-            <DialogDescription className="text-sm text-slate-600 pt-1">
-              Informe sua nova senha de acesso ao sistema para concluir a ativação ou redefinição da
-              conta.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleResetPasswordSubmit} className="space-y-4 pt-2">
-            {resetModalError && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription className="text-xs leading-relaxed">
-                  {resetModalError}
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {resetModalSuccess && (
-              <Alert className="border-green-200 bg-green-50 text-green-800">
-                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                <AlertTitle className="text-sm font-semibold text-green-900">Sucesso!</AlertTitle>
-                <AlertDescription className="text-xs leading-relaxed text-green-800 mt-1">
-                  {resetModalSuccess} Redirecionando para o sistema...
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {!resetModalSuccess && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="new-password">Nova Senha (mínimo 6 caracteres)</Label>
-                  <Input
-                    id="new-password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    disabled={isResetSubmitting}
-                    required
-                    autoFocus
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="confirm-new-password">Confirmar Nova Senha</Label>
-                  <Input
-                    id="confirm-new-password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={confirmNewPassword}
-                    onChange={(e) => setConfirmNewPassword(e.target.value)}
-                    disabled={isResetSubmitting}
-                    required
-                  />
-                </div>
-              </>
-            )}
-
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
               {!resetModalSuccess && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="new-password">Nova Senha (mínimo 6 caracteres)</Label>
+                    <Input
+                      id="new-password"
+                      type="password"
+                      placeholder="••••••••"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      disabled={isResetSubmitting}
+                      required
+                      autoFocus
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="confirm-new-password">Confirmar Nova Senha</Label>
+                    <Input
+                      id="confirm-new-password"
+                      type="password"
+                      placeholder="••••••••"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      disabled={isResetSubmitting}
+                      required
+                    />
+                  </div>
+                </>
+              )}
+
+              <DialogFooter className="gap-2 sm:gap-0 pt-2">
+                {!resetModalSuccess && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsResetPasswordModalOpen(false)}
+                    disabled={isResetSubmitting}
+                  >
+                    Cancelar
+                  </Button>
+                )}
+
+                {!resetModalSuccess && (
+                  <Button type="submit" className="gap-2" disabled={isResetSubmitting}>
+                    {isResetSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Salvando nova senha...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        Salvar Nova Senha
+                      </>
+                    )}
+                  </Button>
+                )}
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Modal Esqueci Minha Senha */}
+        <Dialog open={isForgotModalOpen} onOpenChange={setIsForgotModalOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <div className="flex items-center gap-2 text-primary">
+                <div className="p-2 rounded-lg bg-primary/10">
+                  <KeyRound className="w-5 h-5 text-primary" />
+                </div>
+                <DialogTitle className="text-lg">Recuperar Senha</DialogTitle>
+              </div>
+              <DialogDescription className="text-sm text-slate-600 pt-1">
+                Informe o endereço de e-mail cadastrado no sistema. Nós enviaremos um link de
+                redefinição usando a conta institucional de e-mail configurada.
+              </DialogDescription>
+            </DialogHeader>
+
+            <form onSubmit={handleForgotSubmit} className="space-y-4 pt-2">
+              {forgotError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription className="text-xs leading-relaxed">
+                    {forgotError}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {forgotSuccess && (
+                <Alert className="border-green-200 bg-green-50 text-green-800">
+                  <CheckCircle2 className="h-4 w-4 text-green-600" />
+                  <AlertTitle className="text-sm font-semibold text-green-900">
+                    Solicitação enviada!
+                  </AlertTitle>
+                  <AlertDescription className="text-xs leading-relaxed text-green-800 mt-1">
+                    {forgotSuccess}
+                    {forgotContaInfo && (
+                      <span className="block mt-1 font-mono text-[11px] text-green-700">
+                        Disparado via: {forgotContaInfo.descricao} ({forgotContaInfo.remetente})
+                      </span>
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {!forgotSuccess && (
+                <div className="space-y-2">
+                  <Label htmlFor="forgot-email">E-mail Cadastrado</Label>
+                  <div className="relative">
+                    <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                    <Input
+                      id="forgot-email"
+                      type="email"
+                      placeholder="seu.email@exemplo.com.br"
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      disabled={isForgotSubmitting}
+                      className="pl-9"
+                      required
+                      autoFocus
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    O link de recuperação possui validade limitada e será encaminhado para sua caixa
+                    postal.
+                  </p>
+                </div>
+              )}
+
+              <DialogFooter className="gap-2 sm:gap-0 pt-2">
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setIsResetPasswordModalOpen(false)}
-                  disabled={isResetSubmitting}
+                  onClick={() => setIsForgotModalOpen(false)}
+                  disabled={isForgotSubmitting}
                 >
-                  Cancelar
+                  {forgotSuccess ? 'Fechar' : 'Cancelar'}
                 </Button>
-              )}
 
-              {!resetModalSuccess && (
-                <Button type="submit" className="gap-2" disabled={isResetSubmitting}>
-                  {isResetSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Salvando nova senha...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      Salvar Nova Senha
-                    </>
-                  )}
-                </Button>
-              )}
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal Esqueci Minha Senha */}
-      <Dialog open={isForgotModalOpen} onOpenChange={setIsForgotModalOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <div className="flex items-center gap-2 text-primary">
-              <div className="p-2 rounded-lg bg-primary/10">
-                <KeyRound className="w-5 h-5 text-primary" />
-              </div>
-              <DialogTitle className="text-lg">Recuperar Senha</DialogTitle>
-            </div>
-            <DialogDescription className="text-sm text-slate-600 pt-1">
-              Informe o endereço de e-mail cadastrado no sistema. Nós enviaremos um link de
-              redefinição usando a conta institucional de e-mail configurada.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleForgotSubmit} className="space-y-4 pt-2">
-            {forgotError && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription className="text-xs leading-relaxed">
-                  {forgotError}
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {forgotSuccess && (
-              <Alert className="border-green-200 bg-green-50 text-green-800">
-                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                <AlertTitle className="text-sm font-semibold text-green-900">
-                  Solicitação enviada!
-                </AlertTitle>
-                <AlertDescription className="text-xs leading-relaxed text-green-800 mt-1">
-                  {forgotSuccess}
-                  {forgotContaInfo && (
-                    <span className="block mt-1 font-mono text-[11px] text-green-700">
-                      Disparado via: {forgotContaInfo.descricao} ({forgotContaInfo.remetente})
-                    </span>
-                  )}
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {!forgotSuccess && (
-              <div className="space-y-2">
-                <Label htmlFor="forgot-email">E-mail Cadastrado</Label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <Input
-                    id="forgot-email"
-                    type="email"
-                    placeholder="seu.email@exemplo.com.br"
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                    disabled={isForgotSubmitting}
-                    className="pl-9"
-                    required
-                    autoFocus
-                  />
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  O link de recuperação possui validade limitada e será encaminhado para sua caixa
-                  postal.
-                </p>
-              </div>
-            )}
-
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsForgotModalOpen(false)}
-                disabled={isForgotSubmitting}
-              >
-                {forgotSuccess ? 'Fechar' : 'Cancelar'}
-              </Button>
-
-              {!forgotSuccess && (
-                <Button type="submit" className="gap-2" disabled={isForgotSubmitting}>
-                  {isForgotSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Enviando...
-                    </>
-                  ) : (
-                    <>
-                      <Mail className="w-4 h-4" />
-                      Enviar Instruções
-                    </>
-                  )}
-                </Button>
-              )}
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+                {!forgotSuccess && (
+                  <Button type="submit" className="gap-2" disabled={isForgotSubmitting}>
+                    {isForgotSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Enviando...
+                      </>
+                    ) : (
+                      <>
+                        <Mail className="w-4 h-4" />
+                        Enviar Instruções
+                      </>
+                    )}
+                  </Button>
+                )}
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
     </div>
   )
 }
