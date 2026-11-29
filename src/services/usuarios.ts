@@ -83,8 +83,12 @@ export const createUsuario = async (
       if (fnData.usuario) {
         const usrCriado = fnData.usuario as UsuarioSistema
 
-        // Salvar permissões personalizadas se for perfil Operador
-        if (input.perfil === 'Operador' && input.permissoes && input.permissoes.length > 0) {
+        // Salvar permissões personalizadas se for perfil Operador ou Profissional Candidato
+        if (
+          (input.perfil === 'Operador' || input.perfil === 'Profissional Candidato') &&
+          input.permissoes &&
+          input.permissoes.length > 0
+        ) {
           try {
             await salvarPermissoesUsuario(
               usrCriado.id,
@@ -93,6 +97,7 @@ export const createUsuario = async (
               input.permissoes,
               undefined,
               usrCriado.codigo,
+              input.perfil,
             )
           } catch (pErr) {
             console.error('Erro ao salvar permissões do novo usuário operador:', pErr)
@@ -142,8 +147,12 @@ export const createUsuario = async (
 
   const usuarioCriado = data as UsuarioSistema
 
-  // Salvar permissões personalizadas se for perfil Operador; se Administrador, limpar registros para consistência
-  if (input.perfil === 'Operador' && input.permissoes && input.permissoes.length > 0) {
+  // Salvar permissões personalizadas se for perfil Operador ou Profissional Candidato; se Administrador, limpar registros para consistência
+  if (
+    (input.perfil === 'Operador' || input.perfil === 'Profissional Candidato') &&
+    input.permissoes &&
+    input.permissoes.length > 0
+  ) {
     try {
       await salvarPermissoesUsuario(
         usuarioCriado.id,
@@ -152,6 +161,7 @@ export const createUsuario = async (
         input.permissoes,
         undefined,
         usuarioCriado.codigo,
+        input.perfil,
       )
     } catch (pErr) {
       console.error('Erro ao salvar permissões do novo usuário operador:', pErr)
@@ -294,8 +304,12 @@ export const updateUsuario = async (
 
   const updated = data as UsuarioSistema
 
-  // Se o perfil for Operador e foram passadas permissões, atualizá-las; se alterado para Administrador, limpa vínculos
-  if (input.perfil === 'Operador' && input.permissoes && input.permissoes.length > 0) {
+  // Se o perfil for Operador ou Profissional Candidato e foram passadas permissões, atualizá-las; se alterado para Administrador, limpa vínculos
+  if (
+    (input.perfil === 'Operador' || input.perfil === 'Profissional Candidato') &&
+    input.permissoes &&
+    input.permissoes.length > 0
+  ) {
     try {
       // Buscar permissões atuais para registrar delta preciso na auditoria
       const { data: permsAtuais } = await db
@@ -310,6 +324,7 @@ export const updateUsuario = async (
         input.permissoes,
         permsAtuais || [],
         updated.codigo,
+        input.perfil,
       )
     } catch (pErr) {
       console.error('Erro ao salvar permissões atualizadas do operador:', pErr)

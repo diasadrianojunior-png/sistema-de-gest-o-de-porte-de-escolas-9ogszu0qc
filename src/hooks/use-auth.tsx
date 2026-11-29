@@ -117,8 +117,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
       setPerfil(perfilResolvido)
 
-      // 2. Se for Operador e tiver id de usuário cadastrado, carregar permissões individuais
-      if (usuarioData?.id) {
+      // 2. Carregar permissões individuais quando o usuário tem id cadastrado.
+      // Vale para Operador E para Profissional Candidato (matriz restrita) —
+      // Administrador não precisa (acesso global).
+      if (usuarioData?.id && perfilResolvido !== 'Administrador') {
         const permsResultado = await comTimeout(
           db
             .from('permissoes_usuario')
@@ -133,12 +135,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           setPermissoes(permsData as PermissaoUsuario[])
         } else {
           // Fallback transitório: se o usuário ainda não tiver registros em permissoes_usuario,
-          // herda as regras globais de permissoes_perfil
+          // herda as regras globais de permissoes_perfil do próprio perfil
           const legacyResultado = await comTimeout(
             db
               .from('permissoes_perfil')
               .select('*')
-              .eq('perfil', 'Operador')
+              .eq('perfil', perfilResolvido)
               .order('ordem', { ascending: true }),
           )
           const legacyPerms = legacyResultado?.data ?? null

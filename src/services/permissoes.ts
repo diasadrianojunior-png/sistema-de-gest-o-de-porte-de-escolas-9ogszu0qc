@@ -386,6 +386,19 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
 }
 
 /**
+ * Gera conjunto padrão de permissões para o perfil "Profissional Candidato":
+ * acesso SOMENTE ao módulo Inscrição para Processo de Movimentação
+ * (pode_ver=true), com todos os demais menus bloqueados.
+ */
+export const getPermissoesPadraoProfissionalCandidato = (): PermissaoItemForm[] => {
+  return getPermissoesPadraoOperador().map((p) => ({
+    ...p,
+    pode_ver: p.menu_key === 'inscricao_movimentacao',
+    pode_editar: false,
+  }))
+}
+
+/**
  * Busca todas as permissões cadastradas para determinado usuário
  */
 export const getPermissoesUsuario = async (usuarioId: string): Promise<PermissaoUsuario[]> => {
@@ -415,6 +428,7 @@ export const salvarPermissoesUsuario = async (
   permissoes: PermissaoItemForm[],
   permissoesAnteriores?: PermissaoUsuario[],
   usuarioCodigo?: string,
+  perfilUsuario?: string,
 ): Promise<PermissaoUsuario[]> => {
   if (!usuarioId) {
     throw new Error('ID do usuário é obrigatório para salvar permissões.')
@@ -482,8 +496,8 @@ export const salvarPermissoesUsuario = async (
 
   const textoAuditoria =
     alteracoesDescricao.length > 0
-      ? `Configuração de permissões do operador "${usuarioNome}" (${usuarioEmail}). Alterações: ${alteracoesDescricao.join('; ')}.`
-      : `Definição inicial de permissões de acesso do operador "${usuarioNome}" (${usuarioEmail}).`
+      ? `Configuração de permissões do usuário "${usuarioNome}" (${usuarioEmail}, perfil ${perfilUsuario}). Alterações: ${alteracoesDescricao.join('; ')}.`
+      : `Definição inicial de permissões de acesso do usuário "${usuarioNome}" (${usuarioEmail}, perfil ${perfilUsuario}).`
 
   await registrarAuditoria({
     entidade: 'Permissões',
@@ -495,6 +509,7 @@ export const salvarPermissoesUsuario = async (
       usuario_nome: usuarioNome,
       usuario_email: usuarioEmail,
       usuario_codigo: usuarioCodigo,
+      usuario_perfil: perfilUsuario || null,
       permissoes: resultados.map((r) => ({
         menu_key: r.menu_key,
         menu_label: r.menu_label,

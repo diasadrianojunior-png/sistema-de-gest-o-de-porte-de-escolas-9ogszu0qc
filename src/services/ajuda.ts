@@ -795,12 +795,12 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     titulo: 'Usuários',
     categoria: 'Administração do Sistema',
     path: '/administracao/usuarios',
-    resumo: 'Gestão dos operadores do sistema, com perfil, estado e permissões individuais.',
+    resumo: 'Gestão dos usuários do sistema, com perfil, estado e permissões individuais.',
     secoes: [
       {
         titulo: 'Objetivo',
         itens: [
-          'Cadastrar e manter os operadores do sistema (Administrador e Operador), incluindo estado (ativo/inativo) e permissões de acesso.',
+          'Cadastrar e manter os usuários do sistema (Administrador, Operador e Profissional Candidato), incluindo estado (ativo/inativo) e permissões de acesso.',
         ],
       },
       {
@@ -808,12 +808,14 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Identificador do registro: gerado automaticamente pelo sistema (padrão USR-XXXX).',
           'Nome completo, e-mail (usado como login) e perfil de acesso.',
-          'Matriz de permissões por operador: Pode Ver / Pode Editar para cada menu do sistema.',
+          'Perfis de acesso disponíveis: Administrador (acesso total), Operador (acesso conforme matriz individual) e Profissional Candidato (acesso SOMENTE ao módulo Inscrição para Processo de Movimentação).',
+          'Matriz de permissões por usuário (Operador e Profissional Candidato): Pode Ver / Pode Editar para cada menu do sistema.',
         ],
       },
       {
         titulo: 'Regras e dependências',
         itens: [
+          'O perfil Profissional Candidato dá acesso exclusivo à Inscrição para Processo de Movimentação: o usuário vê apenas esse item no menu e qualquer outra rota é bloqueada com a mensagem de permissão necessária.',
           'O convite/confirmação é enviado por e-mail; é possível reenviar a confirmação de cadastro.',
           'O link do e-mail (ativação de conta ou "Esqueci minha senha") abre a tela "Cadastrar Nova Senha", onde o usuário define a senha com confirmação dupla (mínimo 6 caracteres) — inclusive repetindo a senha atual, se preferir.',
           'Cada redefinição de senha concluída é registrada na Auditoria como "Redefinição de Senha", com autor e data/hora.',
@@ -824,7 +826,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         titulo: 'Permissões e auditoria',
         itens: [
           'Módulo exclusivo do perfil Administrador.',
-          'Criações, alterações e exclusões de usuários e permissões são registradas na Auditoria.',
+          'Criações, alterações e exclusões de usuários e permissões são registradas na Auditoria, sempre com o perfil do usuário (Administrador, Operador ou Profissional Candidato) citado na descrição.',
         ],
       },
     ],

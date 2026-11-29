@@ -49,6 +49,7 @@ import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/Paginacao
 import {
   PermissaoItemForm,
   getPermissoesPadraoOperador,
+  getPermissoesPadraoProfissionalCandidato,
   getPermissoesUsuario,
 } from '@/services/permissoes'
 import { PermissoesFormTable } from '@/components/PermissoesFormTable'
@@ -113,12 +114,15 @@ export default function Administracao() {
   // Alternar perfil do usuário com dependência dinâmica de permissões:
   // Se mudar para Administrador, as permissões individuais de operador são limpas para evitar inconsistências
   // Se mudar para Operador, assegura que a matriz de permissões seja populada
+  // Se mudar para Profissional Candidato, popula a matriz restrita (somente Inscrição para Processo de Movimentação)
   const handleSelectPerfil = (novoPerfil: PerfilUsuario) => {
     setFormPerfil(novoPerfil)
     if (novoPerfil === 'Operador') {
       if (formPermissoes.length === 0) {
         setFormPermissoes(getPermissoesPadraoOperador())
       }
+    } else if (novoPerfil === 'Profissional Candidato') {
+      setFormPermissoes(getPermissoesPadraoProfissionalCandidato())
     } else {
       setFormPermissoes([])
     }
@@ -167,6 +171,40 @@ export default function Administracao() {
       } finally {
         setLoadingPermissoesEdit(false)
       }
+    } else if (targetUser.perfil === 'Profissional Candidato') {
+      // Profissional Candidato: carrega as permissões individuais salvas (matriz restrita) ou o padrão do perfil
+      try {
+        setLoadingPermissoesEdit(true)
+        const perms = await getPermissoesUsuario(targetUser.id)
+        if (perms && perms.length > 0) {
+          const permsMap = new Map(perms.map((p) => [p.menu_key, p]))
+          const padrao = getPermissoesPadraoProfissionalCandidato()
+          const mescladas = padrao.map((padraoItem) => {
+            const existente = permsMap.get(padraoItem.menu_key)
+            if (existente) {
+              return {
+                id: existente.id,
+                codigo: existente.codigo,
+                menu_key: existente.menu_key,
+                menu_label: existente.menu_label || padraoItem.menu_label,
+                pode_ver: existente.pode_ver,
+                pode_editar: existente.pode_editar,
+                suporta_edicao: existente.suporta_edicao,
+                ordem: padraoItem.ordem,
+              }
+            }
+            return padraoItem
+          })
+          setFormPermissoes(mescladas)
+        } else {
+          setFormPermissoes(getPermissoesPadraoProfissionalCandidato())
+        }
+      } catch (err) {
+        console.error('Erro ao carregar permissões do profissional candidato para edição:', err)
+        setFormPermissoes(getPermissoesPadraoProfissionalCandidato())
+      } finally {
+        setLoadingPermissoesEdit(false)
+      }
     } else {
       setFormPermissoes(getPermissoesPadraoOperador())
     }
@@ -200,7 +238,10 @@ export default function Administracao() {
         email: formEmail.trim().toLowerCase(),
         perfil: formPerfil,
         estado: formEstado,
-        permissoes: formPerfil === 'Operador' ? formPermissoes : undefined,
+        permissoes:
+          formPerfil === 'Operador' || formPerfil === 'Profissional Candidato'
+            ? formPermissoes
+            : undefined,
       })
 
       if (res.inviteSent) {
@@ -248,7 +289,10 @@ export default function Administracao() {
           nome_completo: formNome.trim(),
           perfil: formPerfil,
           estado: formEstado,
-          permissoes: formPerfil === 'Operador' ? formPermissoes : undefined,
+          permissoes:
+            formPerfil === 'Operador' || formPerfil === 'Profissional Candidato'
+              ? formPermissoes
+              : undefined,
         },
         user?.email || '',
       )
@@ -538,7 +582,9 @@ export default function Administracao() {
       <Dialog open={openCreateDialog} onOpenChange={setOpenCreateDialog}>
         <DialogContent
           className={`p-6 rounded-2xl max-h-[92vh] overflow-y-auto transition-all ${
-            formPerfil === 'Operador' ? 'sm:max-w-[760px]' : 'sm:max-w-[480px]'
+            formPerfil === 'Operador' || formPerfil === 'Profissional Candidato'
+              ? 'sm:max-w-[760px]'
+              : 'sm:max-w-[480px]'
           }`}
         >
           <DialogHeader className="space-y-1.5 text-left">
@@ -655,6 +701,31 @@ export default function Administracao() {
                     <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
                     <span className="truncate">Operador</span>
                   </button>
+
+                  {/* Card Profissional Candidato */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPerfil('Profissional Candidato')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-xs font-medium transition-all ${
+                      formPerfil === 'Profissional Candidato'
+                        ? 'border-blue-600 bg-white ring-1 ring-blue-600 text-slate-900 shadow-xs'
+                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                        formPerfil === 'Profissional Candidato'
+                          ? 'border-blue-600'
+                          : 'border-slate-300'
+                      }`}
+                    >
+                      {formPerfil === 'Profissional Candidato' && (
+                        <span className="w-2 h-2 rounded-full bg-blue-600" />
+                      )}
+                    </span>
+                    <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span className="truncate">Profissional Candidato</span>
+                  </button>
                 </div>
               </div>
 
@@ -713,8 +784,8 @@ export default function Administracao() {
               </div>
             </div>
 
-            {/* SEÇÃO CONDICIONAL DE PERMISSÕES: EXIBIDA SOMENTE QUANDO FOR OPERADOR */}
-            {formPerfil === 'Operador' && (
+            {/* SEÇÃO CONDICIONAL DE PERMISSÕES: EXIBIDA PARA OPERADOR OU PROFISSIONAL CANDIDATO */}
+            {(formPerfil === 'Operador' || formPerfil === 'Profissional Candidato') && (
               <PermissoesFormTable
                 permissoes={formPermissoes}
                 onChangePermissoes={setFormPermissoes}
@@ -751,7 +822,9 @@ export default function Administracao() {
       <Dialog open={openEditDialog} onOpenChange={setOpenEditDialog}>
         <DialogContent
           className={`p-6 rounded-2xl max-h-[92vh] overflow-y-auto transition-all ${
-            formPerfil === 'Operador' ? 'sm:max-w-[760px]' : 'sm:max-w-[480px]'
+            formPerfil === 'Operador' || formPerfil === 'Profissional Candidato'
+              ? 'sm:max-w-[760px]'
+              : 'sm:max-w-[480px]'
           }`}
         >
           <DialogHeader className="space-y-1.5 text-left">
@@ -873,6 +946,30 @@ export default function Administracao() {
                     <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
                     <span className="truncate">Operador</span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPerfil('Profissional Candidato')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-xs font-medium transition-all ${
+                      formPerfil === 'Profissional Candidato'
+                        ? 'border-blue-600 bg-white ring-1 ring-blue-600 text-slate-900 shadow-xs'
+                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                        formPerfil === 'Profissional Candidato'
+                          ? 'border-blue-600'
+                          : 'border-slate-300'
+                      }`}
+                    >
+                      {formPerfil === 'Profissional Candidato' && (
+                        <span className="w-2 h-2 rounded-full bg-blue-600" />
+                      )}
+                    </span>
+                    <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span className="truncate">Profissional Candidato</span>
+                  </button>
                 </div>
               </div>
 
@@ -928,8 +1025,8 @@ export default function Administracao() {
               </div>
             </div>
 
-            {/* SEÇÃO CONDICIONAL DE PERMISSÕES: EXIBIDA SOMENTE QUANDO FOR OPERADOR */}
-            {formPerfil === 'Operador' && (
+            {/* SEÇÃO CONDICIONAL DE PERMISSÕES: EXIBIDA PARA OPERADOR OU PROFISSIONAL CANDIDATO */}
+            {(formPerfil === 'Operador' || formPerfil === 'Profissional Candidato') && (
               <>
                 {loadingPermissoesEdit ? (
                   <div className="py-8 flex items-center justify-center text-xs text-slate-500 gap-2">
