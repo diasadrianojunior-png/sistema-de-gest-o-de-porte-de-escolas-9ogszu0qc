@@ -18,7 +18,7 @@ interface ErrorBoundaryState {
  * que não dá ao usuário nenhuma pista do que aconteceu.
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { temErro: false }
+  state: ErrorBoundaryState = { temErro: false, mensagemErro: null }
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return { temErro: true, mensagemErro: error?.message || String(error) }
