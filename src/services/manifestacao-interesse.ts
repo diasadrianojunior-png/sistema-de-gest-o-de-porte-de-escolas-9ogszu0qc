@@ -46,6 +46,7 @@ export interface CargoProfissionalInfo {
   profissional_id: string
   cargo_id: string
   cargo_nome: string | null
+  periodo_fixacao: string | null
 }
 
 export interface EscolhaManifestacao {
@@ -182,6 +183,8 @@ export async function listarEditaisElegiveis(): Promise<EditalElegivelManifestac
  * Cargo do profissional vinculado ao usuário logado. O vínculo é por e-mail
  * (profissionais.email_profissional = e-mail do usuário) e o cargo vem de
  * profissional_vagas.cargo_id (profissionais NÃO tem coluna cargo).
+ * Traz também o 'periodo_fixacao' do profissional, usado como critério de
+ * seleção das vagas (vaga.periodo === profissional.periodo_fixacao).
  */
 export async function getCargoDoProfissionalLogado(): Promise<CargoProfissionalInfo | null> {
   const { data: sessao, error: erroSessao } = await supabase.auth.getSession()
@@ -191,12 +194,18 @@ export async function getCargoDoProfissionalLogado(): Promise<CargoProfissionalI
 
   const { data: profissional, error: erroProf } = await supabase
     .from('profissionais')
-    .select('id')
+    .select('id, periodo_fixacao')
     .eq('email_profissional', email)
     .maybeSingle()
   if (erroProf)
     throw new Error('Não foi possível localizar seu cadastro de profissional: ' + erroProf.message)
   if (!profissional) return null
+
+  const periodoFixacao =
+    ((profissional as unknown as { periodo_fixacao?: string | null }).periodo_fixacao ?? null) ===
+    null
+      ? null
+      : String((profissional as unknown as { periodo_fixacao?: string | null }).periodo_fixacao)
 
   const { data: pv, error: erroPv } = await supabase
     .from('profissional_vagas')
@@ -216,11 +225,33 @@ export async function getCargoDoProfissionalLogado(): Promise<CargoProfissionalI
     profissional_id: (pv as unknown as ProfissionalVagaRow).profissional_id,
     cargo_id: (pv as unknown as ProfissionalVagaRow).cargo_id,
     cargo_nome: cargoRow?.nome ?? cargoRow?.codigo ?? null,
+    periodo_fixacao: periodoFixacao,
   }
 }
 
-/** Vagas com status ABERTA do cargo informado (tabela vaga). */
-export async function listarVagasAbertasDoCargo(cargoId: string): Promise<VagaOpcaoManifestacao[]> {
+/**
+ * Normaliza um período para comparação: minúsculas, sem espaços nas pontas e
+ * sem acentos — evita excluir vagas por diferença de formatação ("MANHÃ" ×
+ * "Manhã").
+ */
+export const normalizarPeriodo = (valor: string | null | undefined): string =>
+  (valor ?? '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim()
+    .toLowerCase()
+
+/** Vagas com status ABERTA do cargo informado (tabela vaga) E cujo 'periodo'
+ * é igual ao 'periodo_fixacao' do profissional (comparação insensível a
+ * caixa/espaços/acentos). Sem período de fixação cadastrado, nenhuma vaga é
+ * oferecida — o critério do edital não pode ser aplicado. */
+export async function listarVagasAbertasDoCargo(
+  cargoId: string,
+  periodoFixacao: string | null | undefined,
+): Promise<VagaOpcaoManifestacao[]> {
+  const periodoAlvo = normalizarPeriodo(periodoFixacao)
+  if (!periodoAlvo) return []
+
   const { data, error } = await supabase
     .from('vaga')
     .select(
@@ -234,14 +265,16 @@ export async function listarVagasAbertasDoCargo(cargoId: string): Promise<VagaOp
   if (error)
     throw new Error('Não foi possível carregar as vagas abertas do seu cargo: ' + error.message)
 
-  return ((data ?? []) as unknown as VagaRow[]).map((v) => ({
-    id: v.id,
-    codigo: v.codigo ?? null,
-    funcao: v.funcao ?? null,
-    unidade_nome: v.unidades_escolares?.nome ?? null,
-    periodo: v.periodo ?? null,
-    modalidade: v.modalidade ?? null,
-  }))
+  return ((data ?? []) as unknown as VagaRow[])
+    .filter((v) => normalizarPeriodo(v.periodo) === periodoAlvo)
+    .map((v) => ({
+      id: v.id,
+      codigo: v.codigo ?? null,
+      funcao: v.funcao ?? null,
+      unidade_nome: v.unidades_escolares?.nome ?? null,
+      periodo: v.periodo ?? null,
+      modalidade: v.modalidade ?? null,
+    }))
 }
 
 /** Manifestação existente do usuário logado + edital (carrega pré-preenchido). */

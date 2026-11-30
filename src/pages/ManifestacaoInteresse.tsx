@@ -60,7 +60,9 @@ import type {
  *
  * Passo 2: vagas ABERTAS do cargo do usuário (cargo vem de profissional_vagas,
  * via profissionais.email_profissional = e-mail do usuário — profissionais não
- * tem coluna cargo). O usuário escolhe ATÉ 3 vagas com prioridade 1/2/3 e
+ * tem coluna cargo) e cujo Período é igual ao Período de Fixação do
+ * Profissional (comparação insensível a caixa/espaços/acentos). O usuário
+ * escolhe ATÉ 3 vagas com prioridade 1/2/3 e
  * confirma: salvamento (delete+insert com rollback), e-mail assíncrono via edge
  * function enviar-email (acao 'manifestacao') e auditoria de cada tentativa.
  *
@@ -100,6 +102,7 @@ export default function ManifestacaoInteresse() {
   const [carregandoVagas, setCarregandoVagas] = useState(false)
   const [vagas, setVagas] = useState<VagaOpcaoManifestacao[]>([])
   const [cargoNome, setCargoNome] = useState<string | null>(null)
+  const [periodoFixacao, setPeriodoFixacao] = useState<string | null>(null)
   const [semCargo, setSemCargo] = useState(false)
   const [escolhas, setEscolhas] = useState<MapaEscolhas>({})
   const [manifestacaoAnterior, setManifestacaoAnterior] = useState<ManifestacaoInteresse[]>([])
@@ -157,6 +160,7 @@ export default function ManifestacaoInteresse() {
     setVagas([])
     setEscolhas({})
     setManifestacaoAnterior([])
+    setPeriodoFixacao(null)
     setSemCargo(false)
     setCargoNome(null)
     setConfirmada(null)
@@ -172,9 +176,10 @@ export default function ManifestacaoInteresse() {
       if (!cargo) {
         setSemCargo(true)
       } else {
+        setPeriodoFixacao(cargo.periodo_fixacao)
         setCargoNome(cargo.cargo_nome)
         const [abertas, existente] = await Promise.all([
-          listarVagasAbertasDoCargo(cargo.cargo_id),
+          listarVagasAbertasDoCargo(cargo.cargo_id, cargo.periodo_fixacao),
           getManifestacaoExistente(elegivel.edital.id),
         ])
         setVagas(abertas)
@@ -186,8 +191,9 @@ export default function ManifestacaoInteresse() {
         setEscolhas(mapa)
         if (abertas.length === 0) {
           setAviso(
-            'Não há vagas ABERTAS no momento para o seu cargo neste sistema. ' +
-              'Acompanhe o edital — novas vagas podem ser abertas durante o período de inscrição.',
+            'Não há vagas ABERTAS no momento compatíveis com o seu cargo e o seu Período de ' +
+              'Fixação. Acompanhe o edital — novas vagas podem ser abertas durante o período de ' +
+              'inscrição.',
           )
         }
       }
@@ -378,8 +384,8 @@ export default function ManifestacaoInteresse() {
                 Manifestação de Interesse
               </h1>
               <p className="text-sm text-muted-foreground">
-                Escolha até {MAX_VAGAS_MANIFESTACAO} vagas abertas do seu cargo e defina a
-                prioridade de cada escolha (1, 2 ou 3).
+                Escolha até {MAX_VAGAS_MANIFESTACAO} vagas abertas do seu cargo com o Período igual
+                ao seu Período de Fixação e defina a prioridade de cada escolha (1, 2 ou 3).
               </p>
             </div>
           </div>
@@ -509,6 +515,7 @@ export default function ManifestacaoInteresse() {
                         {edital.identificador} — Edital nº {edital.numero_edital} (Ano Letivo{' '}
                         {edital.ano_letivo}) · Período aberto ({ROTULO_FASE[fase ?? 'geral']})
                         {cargoNome ? ` · Cargo: ${cargoNome}` : ''}
+                        {periodoFixacao ? ` · Período de Fixação: ${periodoFixacao}` : ''}
                       </CardDescription>
                     </div>
                     <Button variant="outline" size="sm" className="gap-1.5" onClick={voltarPasso1}>
@@ -552,7 +559,8 @@ export default function ManifestacaoInteresse() {
 
                       {vagas.length === 0 ? (
                         <p className="text-sm text-muted-foreground py-2">
-                          Nenhuma vaga ABERTA encontrada para o seu cargo neste momento.
+                          Nenhuma vaga ABERTA encontrada para o seu cargo com o Período igual ao seu
+                          Período de Fixação neste momento.
                         </p>
                       ) : (
                         <div className="rounded-lg border border-slate-200 overflow-x-auto">
