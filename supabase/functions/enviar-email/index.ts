@@ -15,18 +15,30 @@ import { corsHeaders } from '../_shared/cors.ts'
  * - A conta SMTP é a ativa do módulo Contas de E-mail (public.contas_email,
  *   via RPC obter_conta_smtp_ativa, que decripta a senha com pgcrypto).
  *
+ * Além disso, trata a ação `manifestacao` do módulo Manifestação de Interesse:
+ * recebe a lista de vagas escolhidas com as respectivas prioridades e monta um
+ * e-mail próprio (assunto/corpo distintos).
+ *
  * Payload esperado (apenas dados de conteúdo do e-mail, nunca destinatário):
- * { acao: 'confirmacao' | 'cancelamento', identificador, edital_identificador,
- *   numero_edital, ano_letivo, fase }
+ * { acao: 'confirmacao' | 'cancelamento' | 'manifestacao', identificador,
+ *   edital_identificador, numero_edital, ano_letivo, fase,
+ *   vagas: [{ vaga_codigo, prioridade }] }  // vagas somente na acao manifestacao
  */
 
+interface VagaManifestacaoEmail {
+  vaga_codigo?: string
+  unidade_nome?: string | null
+  prioridade?: number
+}
+
 interface PayloadInscricao {
-  acao?: 'confirmacao' | 'cancelamento'
+  acao?: 'confirmacao' | 'cancelamento' | 'manifestacao'
   identificador?: string
   edital_identificador?: string
   numero_edital?: string
   ano_letivo?: string | number
   fase?: string
+  vagas?: VagaManifestacaoEmail[]
 }
 
 Deno.serve(async (req: Request) => {
@@ -94,8 +106,12 @@ Deno.serve(async (req: Request) => {
     }
 
     const body: PayloadInscricao = await req.json().catch(() => ({}))
-    const acao: 'confirmacao' | 'cancelamento' =
-      body.acao === 'cancelamento' ? 'cancelamento' : 'confirmacao'
+    const acao: 'confirmacao' | 'cancelamento' | 'manifestacao' =
+      body.acao === 'cancelamento'
+        ? 'cancelamento'
+        : body.acao === 'manifestacao'
+          ? 'manifestacao'
+          : 'confirmacao'
 
     // 2. Conta SMTP ativa (senha decriptada pelo RPC, SECURITY DEFINER, só service_role).
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -129,42 +145,79 @@ Deno.serve(async (req: Request) => {
     const fase = body.fase || '—'
 
     const ehCancelamento = acao === 'cancelamento'
+    const ehManifestacao = acao === 'manifestacao'
 
-    const emailSubject = ehCancelamento
-      ? 'Cancelamento de Inscrição - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
-      : 'Confirmação de Inscrição - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
+    // Vagas escolhidas (somente na ação 'manifestacao'), ordenadas por prioridade.
+    const vagasEscolhidas = (body.vagas ?? [])
+      .filter((v) => v && (v.vaga_codigo || v.prioridade))
+      .sort((a, b) => (a.prioridade ?? 99) - (b.prioridade ?? 99))
+      .map((v) => ({
+        codigo: v.vaga_codigo || '—',
+        unidade: v.unidade_nome || null,
+        prioridade: v.prioridade ?? null,
+      }))
 
-    const emailText = ehCancelamento
+    const listaVagasText = vagasEscolhidas
+      .map(
+        (v) => `  ${v.prioridade ?? '?'}º - Vaga ${v.codigo}${v.unidade ? ` (${v.unidade})` : ''}`,
+      )
+      .join('\n')
+
+    const emailSubject = ehManifestacao
+      ? 'Manifestação de Interesse - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
+      : ehCancelamento
+        ? 'Cancelamento de Inscrição - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
+        : 'Confirmação de Inscrição - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
+
+    const emailText = ehManifestacao
       ? [
           'Olá,',
           '',
-          'Sua inscrição no Processo de Movimentação foi CANCELADA a seu pedido.',
+          'Sua Manifestação de Interesse foi REGISTRADA com sucesso.',
           '',
-          `Inscrição cancelada: ${inscricaoId}`,
+          `Manifestação: ${inscricaoId}`,
           `Edital: ${editalIdent} (Edital nº ${editalNum}, Ano Letivo ${anoLetivo})`,
-          `Fase: ${fase}`,
+          '',
+          'Vagas escolhidas (por prioridade):',
+          listaVagasText || '  (nenhuma vaga informada)',
           '',
           'Enquanto o período de inscrição deste edital estiver aberto, você poderá',
-          'acessar o sistema e se inscrever novamente no mesmo edital, se quiser.',
+          'acessar o sistema e ALTERAR suas escolhas ou LIMPÁ-LAS, se quiser.',
           '',
           'Atenciosamente,',
           senderName,
         ].join('\n')
-      : [
-          'Olá,',
-          '',
-          `Sua inscrição no Processo de Movimentação foi ACEITA E REGISTRADA com sucesso.`,
-          '',
-          `Inscrição: ${inscricaoId}`,
-          `Edital: ${editalIdent} (Edital nº ${editalNum}, Ano Letivo ${anoLetivo})`,
-          `Fase: ${fase}`,
-          '',
-          'Fique atento(a): você pode receber próximos e-mails do sistema com informações',
-          'e etapas do processo de movimentação.',
-          '',
-          'Atenciosamente,',
-          senderName,
-        ].join('\n')
+      : ehCancelamento
+        ? [
+            'Olá,',
+            '',
+            'Sua inscrição no Processo de Movimentação foi CANCELADA a seu pedido.',
+            '',
+            `Inscrição cancelada: ${inscricaoId}`,
+            `Edital: ${editalIdent} (Edital nº ${editalNum}, Ano Letivo ${anoLetivo})`,
+            `Fase: ${fase}`,
+            '',
+            'Enquanto o período de inscrição deste edital estiver aberto, você poderá',
+            'acessar o sistema e se inscrever novamente no mesmo edital, se quiser.',
+            '',
+            'Atenciosamente,',
+            senderName,
+          ].join('\n')
+        : [
+            'Olá,',
+            '',
+            `Sua inscrição no Processo de Movimentação foi ACEITA E REGISTRADA com sucesso.`,
+            '',
+            `Inscrição: ${inscricaoId}`,
+            `Edital: ${editalIdent} (Edital nº ${editalNum}, Ano Letivo ${anoLetivo})`,
+            `Fase: ${fase}`,
+            '',
+            'Fique atento(a): você pode receber próximos e-mails do sistema com informações',
+            'e etapas do processo de movimentação.',
+            '',
+            'Atenciosamente,',
+            senderName,
+          ].join('\n')
 
     const emailHtml = `
       <!DOCTYPE html>
@@ -192,18 +245,27 @@ Deno.serve(async (req: Request) => {
                 <tr>
                   <td style="padding: 32px;">
                    <h2 style="margin: 0 0 16px 0; color: #0f172a; font-size: 17px; font-weight: 600;">
-                    ${ehCancelamento ? 'Inscrição cancelada' : 'Inscrição aceita e registrada'}
+                    ${
+                      ehManifestacao
+                        ? 'Manifestação de interesse registrada'
+                        : ehCancelamento
+                          ? 'Inscrição cancelada'
+                          : 'Inscrição aceita e registrada'
+                    }
                   </h2>
                    <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #334155;">
                      Olá,
                    </p>
                    <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #334155;">
                     ${
-                      ehCancelamento
-                        ? 'Sua inscrição no <strong>Processo de Movimentação</strong> foi ' +
-                          '<strong>CANCELADA a seu pedido</strong>. O número da inscrição cancelada é:'
-                        : 'Sua inscrição no <strong>Processo de Movimentação</strong> foi ' +
-                          '<strong>aceita e registrada</strong> com sucesso. Guarde o número da inscrição:'
+                      ehManifestacao
+                        ? 'Sua <strong>Manifestação de Interesse</strong> no <strong>Processo de Movimentação</strong> foi ' +
+                          '<strong>registrada</strong> com sucesso. O número da manifestação é:'
+                        : ehCancelamento
+                          ? 'Sua inscrição no <strong>Processo de Movimentação</strong> foi ' +
+                            '<strong>CANCELADA a seu pedido</strong>. O número da inscrição cancelada é:'
+                          : 'Sua inscrição no <strong>Processo de Movimentação</strong> foi ' +
+                            '<strong>aceita e registrada</strong> com sucesso. Guarde o número da inscrição:'
                     }
                    </p>
                    <p style="margin: 0 0 20px 0; font-size: 20px; font-weight: 700; color: #0B2545;">
@@ -212,9 +274,25 @@ Deno.serve(async (req: Request) => {
                    <table width="100%" cellpadding="6" cellspacing="0" style="border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; color: #334155; margin-bottom: 20px;">
                      <tr><td style="font-weight: 600;">Edital</td><td>${editalIdent} (Edital nº ${editalNum})</td></tr>
                      <tr><td style="font-weight: 600;">Ano Letivo</td><td>${anoLetivo}</td></tr>
-                     <tr><td style="font-weight: 600;">Fase</td><td>${fase}</td></tr>
+                     ${ehManifestacao ? '' : `<tr><td style="font-weight: 600;">Fase</td><td>${fase}</td></tr>`}
+                   </table>
+                   ${
+                     ehManifestacao
+                       ? `<p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 600; color: #334155;">Vagas escolhidas (por prioridade):</p>
+                   <table width="100%" cellpadding="6" cellspacing="0" style="border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; color: #334155; margin-bottom: 20px;">
+                     <tr style="background-color: #f1f5f9;"><td style="font-weight: 600;">Prioridade</td><td style="font-weight: 600;">Vaga</td><td style="font-weight: 600;">Unidade</td></tr>
+                     ${vagasEscolhidas
+                       .map(
+                         (v) =>
+                           `<tr><td>${v.prioridade ?? '?'}º</td><td>${v.codigo}</td><td>${v.unidade ?? '—'}</td></tr>`,
+                       )
+                       .join('')}
                    </table>
                    <p style="margin: 0 0 12px 0; font-size: 14px; line-height: 1.6; color: #334155;">
+                    <strong>Enquanto o período de inscrição deste edital estiver aberto</strong>, você poderá
+                    acessar o sistema e <strong>alterar</strong> suas escolhas ou <strong>limpá-las</strong>, se quiser.
+                   </p>`
+                       : `<p style="margin: 0 0 12px 0; font-size: 14px; line-height: 1.6; color: #334155;">
                     ${
                       ehCancelamento
                         ? '<strong>Enquanto o período de inscrição deste edital estiver aberto</strong>, ' +
@@ -222,7 +300,8 @@ Deno.serve(async (req: Request) => {
                         : '<strong>Fique atento(a) aos próximos e-mails</strong> que você pode receber do ' +
                           'sistema com informações e etapas do processo de movimentação.'
                     }
-                   </p>
+                   </p>`
+                   }
                   </td>
                 </tr>
                 <tr>
@@ -277,27 +356,39 @@ Deno.serve(async (req: Request) => {
     }
 
     // 5. Auditoria: registra o envio (ou a falha) com o status do SMTP.
+    const entidadeAuditoria = ehManifestacao
+      ? 'Manifestação de Interesse'
+      : 'Inscrição para Processo de Movimentação'
+    const acaoAuditoria = ehManifestacao
+      ? 'Envio de E-mail de Manifestação'
+      : ehCancelamento
+        ? 'Envio de E-mail de Cancelamento'
+        : 'Envio de E-mail de Confirmação'
+    const sujeitoEmail = ehManifestacao ? 'da manifestação' : 'da inscrição'
     try {
       await adminClient.from('auditoria').insert({
-        entidade: 'Inscrição para Processo de Movimentação',
-        acao: ehCancelamento ? 'Envio de E-mail de Cancelamento' : 'Envio de E-mail de Confirmação',
+        entidade: entidadeAuditoria,
+        acao: acaoAuditoria,
         registro_codigo: inscricaoId,
         descricao: smtpEnviado
-          ? `E-mail de ${ehCancelamento ? 'cancelamento' : 'confirmação'} da inscrição ${inscricaoId} (edital ${editalIdent}) enviado para ${destinatario} via conta ${contaAtiva.codigo} (${contaAtiva.descricao}).`
-          : `Falha ao enviar o e-mail de ${ehCancelamento ? 'cancelamento' : 'confirmação'} da inscrição ${inscricaoId} (edital ${editalIdent}) para ${destinatario} via conta ${contaAtiva.codigo} (${contaAtiva.descricao}): ${smtpErro || 'erro desconhecido'}.`,
+          ? `E-mail de confirmação ${sujeitoEmail} ${inscricaoId} (edital ${editalIdent}) enviado para ${destinatario} via conta ${contaAtiva.codigo} (${contaAtiva.descricao}).`
+          : `Falha ao enviar o e-mail de confirmação ${sujeitoEmail} ${inscricaoId} (edital ${editalIdent}) para ${destinatario} via conta ${contaAtiva.codigo} (${contaAtiva.descricao}): ${smtpErro || 'erro desconhecido'}.`,
         usuario_id: user.id,
         usuario_nome: user.user_metadata?.full_name || user.user_metadata?.name || destinatario,
         usuario_email: destinatario,
         detalhes: {
-          tipo_evento: ehCancelamento
-            ? 'envio_email_cancelamento_inscricao'
-            : 'envio_email_confirmacao_inscricao',
+          tipo_evento: ehManifestacao
+            ? 'envio_email_manifestacao'
+            : ehCancelamento
+              ? 'envio_email_cancelamento_inscricao'
+              : 'envio_email_confirmacao_inscricao',
           acao_email: acao,
           inscricao_identificador: inscricaoId,
           edital_identificador: editalIdent,
           numero_edital: editalNum,
           ano_letivo: body.ano_letivo ?? null,
-          fase: fase,
+          fase: ehManifestacao ? null : fase,
+          vagas_escolhidas: ehManifestacao ? vagasEscolhidas : null,
           email_destinatario: destinatario,
           conta_smtp: {
             codigo: contaAtiva.codigo,
@@ -332,6 +423,7 @@ Deno.serve(async (req: Request) => {
       JSON.stringify({
         success: true,
         message: `E-mail de confirmação enviado com sucesso para ${destinatario} através da conta de e-mail ativa (${contaAtiva.descricao}).`,
+        acao: acao,
         email: destinatario,
         conta_smtp: {
           codigo: contaAtiva.codigo,
@@ -347,9 +439,11 @@ Deno.serve(async (req: Request) => {
         success: false,
         error:
           err?.message ||
-          (ehCancelamento
-            ? 'Erro inesperado ao enviar o e-mail de cancelamento.'
-            : 'Erro inesperado ao enviar o e-mail de confirmação.'),
+          (ehManifestacao
+            ? 'Erro inesperado ao enviar o e-mail da manifestação.'
+            : ehCancelamento
+              ? 'Erro inesperado ao enviar o e-mail de cancelamento.'
+              : 'Erro inesperado ao enviar o e-mail de confirmação.'),
       }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
