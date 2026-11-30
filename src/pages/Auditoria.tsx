@@ -355,6 +355,9 @@ export default function Auditoria() {
                     Inscrição para Processo de Movimentação
                   </SelectItem>
                   <SelectItem value="Migração de Vagas">Migração de Vagas</SelectItem>
+                  <SelectItem value="Manifestação de Interesse">
+                    Manifestação de Interesse
+                  </SelectItem>
                   <SelectItem value="Usuários">Usuários</SelectItem>
                   <SelectItem value="Contas de E-mail">Contas de E-mail</SelectItem>
                   <SelectItem value="Permissões">Permissões de Acesso</SelectItem>

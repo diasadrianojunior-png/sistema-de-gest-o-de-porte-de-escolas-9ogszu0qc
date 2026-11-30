@@ -33,6 +33,7 @@ import {
   FileText,
   ClipboardCheck,
   ArrowRightLeft,
+  HandHeart,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -142,6 +143,8 @@ export default function Layout() {
   const isInscricaoMovimentacaoActive =
     location.pathname === '/processamento/inscricao-movimentacao'
   const isMigracaoVagasActive = location.pathname === '/processamento/migracao-vagas'
+  const isManifestacaoInteresseActive =
+    location.pathname === '/processamento/manifestacao-interesse'
   const isProcessamentoActive = location.pathname.startsWith('/processamento')
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
 
@@ -164,6 +167,7 @@ export default function Layout() {
   const canViewEditaisMovimentacao = canView('editais_movimentacao')
   const canViewInscricaoMovimentacao = canView('inscricao_movimentacao')
   const canViewMigracaoVagas = canView('migracao_vagas')
+  const canViewManifestacaoInteresse = canView('manifestacao_interesse')
 
   const canViewUsuarios = canView('usuarios')
   const canViewContasEmail = canView('contas_email')
@@ -192,7 +196,8 @@ export default function Layout() {
     canViewAuditoria ||
     canViewLimpezaBanco ||
     canViewVinculo
-  const showProcessamento = canViewInscricaoMovimentacao || canViewMigracaoVagas
+  const showProcessamento =
+    canViewInscricaoMovimentacao || canViewMigracaoVagas || canViewManifestacaoInteresse
 
   // Conteúdo unificado da barra lateral (Sidebar)
   const renderSidebarContent = (isMobile = false) => {
@@ -1335,6 +1340,22 @@ export default function Layout() {
                               <span>Migração de Vagas</span>
                             </NavLink>
                           )}
+                          {canViewManifestacaoInteresse && (
+                            <NavLink
+                              to="/processamento/manifestacao-interesse"
+                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isManifestacaoInteresseActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <HandHeart
+                                className={`w-4 h-4 shrink-0 ${isManifestacaoInteresseActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Manifestação de Interesse</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -1402,6 +1423,23 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isMigracaoVagasActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Migração de Vagas</span>
+                            </NavLink>
+                          )}
+                          {canViewManifestacaoInteresse && (
+                            <NavLink
+                              to="/processamento/manifestacao-interesse"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Manifestação de Interesse"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isManifestacaoInteresseActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <HandHeart
+                                className={`w-3.5 h-3.5 shrink-0 ${isManifestacaoInteresseActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Manifestação de Interesse</span>
                             </NavLink>
                           )}
                         </div>
@@ -1685,7 +1723,9 @@ export default function Layout() {
                       ? 'Inscrição para Processo de Movimentação'
                       : isMigracaoVagasActive
                         ? 'Migração de Vagas'
-                        : ''}
+                        : isManifestacaoInteresseActive
+                          ? 'Manifestação de Interesse'
+                          : ''}
                   </span>
                 </>
               )}

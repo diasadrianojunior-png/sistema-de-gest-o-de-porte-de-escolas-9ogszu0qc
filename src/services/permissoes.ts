@@ -160,6 +160,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Processamento',
   },
   {
+    key: 'manifestacao_interesse',
+    label: 'Manifestação de Interesse',
+    path: '/processamento/manifestacao-interesse',
+    suporta_edicao: true,
+    ordem: 13,
+    categoria: 'Processamento',
+  },
+  {
     key: 'usuarios',
     label: 'Usuários',
     path: '/administracao/usuarios',
@@ -351,6 +359,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
       ordem: 13,
     },
     {
+      menu_key: 'manifestacao_interesse',
+      menu_label: 'Manifestação de Interesse',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 13,
+    },
+    {
       menu_key: 'usuarios',
       menu_label: 'Usuários',
       pode_ver: false,
@@ -409,7 +425,7 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
 export const getPermissoesPadraoProfissionalCandidato = (): PermissaoItemForm[] => {
   return getPermissoesPadraoOperador().map((p) => ({
     ...p,
-    pode_ver: p.menu_key === 'inscricao_movimentacao',
+    pode_ver: p.menu_key === 'inscricao_movimentacao' || p.menu_key === 'manifestacao_interesse',
     pode_editar: false,
   }))
 }

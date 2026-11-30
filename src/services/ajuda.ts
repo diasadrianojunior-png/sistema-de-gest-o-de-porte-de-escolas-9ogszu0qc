@@ -864,6 +864,42 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'manifestacao_interesse',
+    titulo: 'Manifestação de Interesse',
+    categoria: 'Processamento',
+    path: '/processamento/manifestacao-interesse',
+    resumo:
+      'Permite que o Profissional Candidato inscrito num Edital de Movimentação manifeste interesse em até 3 vagas ABERTAS do seu cargo, definindo a prioridade de cada escolha (1, 2 ou 3) durante o período aberto de inscrições do edital.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Registrar, de forma declaratória, quais vagas abertas do próprio cargo interessam ao Profissional Candidato, com prioridade 1 (maior interesse), 2 e 3.',
+          'A manifestação é individual (usuário + edital) e identificada pelo código automático MAN-XXXX gerado pelo sistema.',
+        ],
+      },
+      {
+        titulo: 'Elegibilidade',
+        itens: [
+          'Só aparecem como elegíveis os editais em que o usuário logado está INSCRITO no módulo Inscrição para Processo de Movimentação (vínculo pelo e-mail do usuário).',
+          'Além de estar inscrito, o usuário só acessa o módulo quando a data do sistema está DENTRO do período de inscrição: Data de Início/Término da Inscrição para Educação Especial OU Data de Início/Término da Inscrição Geral.',
+          'Se nenhum edital estiver elegível (sem inscrição ou fora do período), a tela mostra um aviso amigável e nenhuma manifestação pode ser criada.',
+        ],
+      },
+      {
+        titulo: 'Regras da manifestação',
+        itens: [
+          'Podem ser escolhidas SOMENTE vagas com status ABERTA (tabela Vagas) do MESMO cargo do Profissional vinculado ao usuário (vínculo por e-mail).',
+          'Máximo de 3 vagas por manifestação, cada uma com prioridade 1, 2 ou 3, sem repetir prioridade entre as escolhas.',
+          'O botão "Confirmar Manifestação" só habilita com pelo menos uma escolha priorizada.',
+          'Durante o período aberto do edital é possível ALTERAR as escolhas: trocar uma vaga por outra, retirar uma ou retirar todas ("Limpar escolhas").',
+          'Ao confirmar, o sistema envia um e-mail para o usuário com as vagas escolhidas e a prioridade de cada uma, usando a conta SMTP ativa do módulo Contas de E-mail.',
+          'Criação, edição e remoção da manifestação são registradas na Auditoria (entidade "Manifestação de Interesse"), com o código MAN-XXXX, o edital e as vagas/prioridades envolvidas.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'usuarios',
     titulo: 'Usuários',
     categoria: 'Administração do Sistema',

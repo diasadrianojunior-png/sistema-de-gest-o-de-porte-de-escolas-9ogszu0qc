@@ -309,6 +309,7 @@ export type EntidadeAuditoria =
   | 'Editais de Movimentação'
   | 'Inscrição para Processo de Movimentação'
   | 'Migração de Vagas'
+  | 'Manifestação de Interesse'
   | 'Central de Ajuda'
 
 export interface EditalMovimentacao {
@@ -366,6 +367,7 @@ export type SistemaMenuKey =
   | 'editais_movimentacao'
   | 'inscricao_movimentacao'
   | 'migracao_vagas'
+  | 'manifestacao_interesse'
   | 'central_ajuda'
 
 export interface NivelPorte {
