@@ -1,6 +1,10 @@
 import { supabase } from '@/lib/supabase/client'
 import { registrarAuditoria } from '@/services/auditoria'
 import {
+  CargoProfissionalInfo,
+  getCargoDoProfissionalLogado,
+} from '@/services/manifestacao-interesse'
+import {
   EditalMovimentacao,
   FaseInscricaoMovimentacao,
   InscricaoMovimentacao,
@@ -99,6 +103,75 @@ export async function listarEditaisAbertos(): Promise<EditalAberto[]> {
     }
   }
   return resultado
+}
+
+/** Motivo da lista vazia de editais para o candidato. */
+export type MotivoListaVaziaEditais =
+  | 'sem_cargo' // profissional não localizado ou sem cargo em profissional_vagas
+  | 'sem_edital_compativel' // cargo identificado, mas nenhum edital aberto contempla o cargo
+  | 'sem_edital_aberto' // nenhum edital aberto hoje (independente de cargo)
+
+/**
+ * Resultado da listagem de editais abertos do candidato, com o motivo da
+ * lista vazia (para exibir o aviso amigável correto no passo 1).
+ */
+export interface ListaEditaisCandidato {
+  editais: EditalAberto[]
+  cargo: CargoProfissionalInfo | null
+  motivoListaVazia: MotivoListaVaziaEditais | null
+}
+
+/**
+ * Lista os editais abertos para o CANDIDATO logado: somente editais cujos
+ * "Cargo(s) do Edital" (editais_movimentacao_cargos) incluem o cargo do
+ * profissional vinculado ao usuário (vínculo por e-mail, cargo via
+ * profissional_vagas — reutilizado da Manifestação de Interesse).
+ *
+ * - Sem cargo identificado -> lista vazia com motivo 'sem_cargo' (aviso amigável).
+ * - Sem edital compatível  -> lista vazia com motivo 'sem_edital_compativel'.
+ * - Nenhum edital aberto hoje (independente de cargo) -> 'sem_edital_aberto'.
+ */
+export async function listarEditaisAbertosDoCandidato(): Promise<ListaEditaisCandidato> {
+  const abertosHoje = await listarEditaisAbertos()
+
+  let cargo: CargoProfissionalInfo | null = null
+  try {
+    cargo = await getCargoDoProfissionalLogado()
+  } catch {
+    cargo = null
+  }
+
+  if (!cargo) {
+    return { editais: [], cargo: null, motivoListaVazia: 'sem_cargo' }
+  }
+
+  // Cargo(s) de todos os editais abertos — filtra pelos que incluem o cargo.
+  const ids = abertosHoje.map((e) => e.id)
+  if (ids.length === 0) {
+    return { editais: [], cargo, motivoListaVazia: 'sem_edital_aberto' }
+  }
+
+  const { data: vinculos, error } = await db
+    .from('editais_movimentacao_cargos')
+    .select('edital_id')
+    .in('edital_id', ids)
+    .eq('cargo_id', cargo.cargo_id)
+
+  if (error) {
+    console.error('Erro ao verificar cargos dos editais abertos:', error)
+    throw error
+  }
+
+  const editaisPermitidos = new Set(
+    ((vinculos ?? []) as { edital_id: string }[]).map((v) => v.edital_id),
+  )
+  const editais = abertosHoje.filter((e) => editaisPermitidos.has(e.id))
+
+  return {
+    editais,
+    cargo,
+    motivoListaVazia: editais.length === 0 ? 'sem_edital_compativel' : null,
+  }
 }
 
 /** Resultado da sincronização do atributo no Profissional. */
@@ -287,7 +360,16 @@ export async function listarMinhasInscricoes(): Promise<InscricaoMovimentacao[]>
 
 /**
  * Salva a inscrição do usuário logado no edital aberto escolhido.
- * Valida: edital ainda em fase aberta (data atual) e duplicidade.
+ *
+ * Proteção SERVER-SIDE: a gravação é feita pela RPC public.inscrever_em_edital
+ * (SECURITY DEFINER), que valida — no servidor, sem depender do frontend —
+ * edital aberto na data atual, cargo do candidato presente nos "Cargo(s) do
+ * Edital" (editais_movimentacao_cargos), duplicidade e profissional/cargo
+ * identificáveis, e só então insere. O salvamento client-side direto na tabela
+ * foi removido: mesmo contornando a tela, a inserção é recusada pelo servidor.
+ * Antes da RPC, uma validação equivalente no cliente (cargo x cargo(s) do
+ * edital) devolve o erro amigável sem round-trip desnecessário.
+ *
  * Após gravar, sincroniza o atributo "Inscrição no Processo Seletivo" no
  * Profissional correspondente (inscrito = Sim no ano letivo do edital) e
  * registra a atualização na Auditoria — sem falhar a inscrição.
@@ -328,62 +410,135 @@ export async function salvarInscricao(input: {
     )
   }
 
-  const { data, error } = await db
-    .from(TABELA)
-    .insert({
-      edital_id: input.edital.id,
-      user_id: userData.user.id,
-      fase: input.fase,
-      concordou_termos: true,
-    })
-    .select('id, identificador')
-    .single()
-
-  if (error) {
-    // Violação de unique — corrida entre verificação e insert
-    if ((error as any).code === '23505') {
-      throw new Error(
-        'Você já está inscrito neste edital. Não é possível se inscrever mais de uma vez no mesmo edital.',
-      )
-    }
-    console.error('Erro ao salvar inscrição:', error)
-    throw new Error(error.message || 'Não foi possível salvar sua inscrição.')
+  // Validação client-side (candidato x Cargo(s) do Edital), antes da RPC.
+  let cargo: CargoProfissionalInfo | null = null
+  try {
+    cargo = await getCargoDoProfissionalLogado()
+  } catch {
+    cargo = null
   }
+  if (!cargo?.cargo_id) {
+    const mensagem =
+      'Não foi possível identificar o seu Cargo. Sem o cargo do seu cadastro, não é possível ' +
+      'verificar a compatibilidade com o edital. Procure a administração do sistema.'
+    await registrarRecusaCargoIncompativel(input.edital, 'sem_cargo', mensagem)
+    throw new Error(mensagem)
+  }
+  const { data: vinculoCargo, error: erroVinculo } = await db
+    .from('editais_movimentacao_cargos')
+    .select('edital_id')
+    .eq('edital_id', input.edital.id)
+    .eq('cargo_id', cargo.cargo_id)
+    .maybeSingle()
+  if (erroVinculo) {
+    console.error('Erro ao verificar cargo do edital:', erroVinculo)
+    throw new Error(
+      'Não foi possível validar a compatibilidade do seu cargo com o edital. Tente novamente.',
+    )
+  }
+  if (!vinculoCargo) {
+    const mensagem =
+      'Este edital não contempla o seu Cargo. Você só pode se inscrever em editais que incluem ' +
+      'o cargo do seu cadastro na lista "Cargo(s) do Edital".'
+    await registrarRecusaCargoIncompativel(input.edital, 'cargo_incompativel', mensagem)
+    throw new Error(mensagem)
+  }
+
+  // Gravação SERVER-SIDE: RPC valida (edital aberto, cargo do candidato nos
+  // Cargo(s) do Edital, duplicidade, profissional/cargo identificáveis) e insere.
+  const { data: rpcData, error: erroRpc } = await db.rpc('inscrever_em_edital', {
+    p_edital_id: input.edital.id,
+    p_fase: input.fase,
+  })
+
+  const linhaRpc = Array.isArray(rpcData) ? rpcData[0] : rpcData
+  if (erroRpc) {
+    console.error('Erro na RPC inscrever_em_edital:', erroRpc)
+    throw new Error(erroRpc.message || 'Não foi possível salvar sua inscrição. Tente novamente.')
+  }
+  if (!linhaRpc?.sucesso) {
+    const mensagem = linhaRpc?.erro || 'Não foi possível salvar sua inscrição. Tente novamente.'
+    // Recusa server-side: quando o motivo é cargo, registra na Auditoria.
+    if (cargo && /cargo/i.test(mensagem)) {
+      await registrarRecusaCargoIncompativel(input.edital, 'cargo_incompativel_servidor', mensagem)
+    }
+    throw new Error(mensagem)
+  }
+
+  const novaId = (linhaRpc.inscricao_id as string) ?? ''
+  const novoIdentificador = (linhaRpc.identificador as string) ?? ''
 
   await registrarAuditoria({
     entidade: 'Inscrição para Processo de Movimentação',
     acao: 'Criação',
-    registro_codigo: (data as any).identificador,
+    registro_codigo: novoIdentificador,
     descricao:
       `Inscrição realizada no edital ${input.edital.identificador} ` +
       `(Edital nº ${input.edital.numero_edital}, Ano Letivo ${input.edital.ano_letivo}) — ` +
       `fase ${rotuloFase(input.fase)}, com concordância com os termos do edital.`,
     detalhes: {
       tipo_evento: 'inscricao_movimentacao',
-      inscricao_id: (data as any).id,
-      identificador: (data as any).identificador,
+      inscricao_id: novaId,
+      identificador: novoIdentificador,
       edital_id: input.edital.id,
       edital_identificador: input.edital.identificador,
       numero_edital: input.edital.numero_edital,
       ano_letivo: input.edital.ano_letivo,
       fase: input.fase,
       concordou_termos: true,
+      cargo_id: cargo.cargo_id,
+      cargo_nome: cargo.cargo_nome,
     },
   })
 
   // Sincroniza o atributo "Inscrição no Processo Seletivo" do Profissional
   // correspondente (marca como SIM para o Ano Letivo do edital). Falha ou
-  // ausência de profissional correspondente NÃO desfez nem bloqueia a inscrição.
+  // ausência de profissional correspondente NÃO desfaz nem bloqueia a inscrição.
   const sincronizacao = await sincronizarInscricaoProfissional(input.edital.ano_letivo, true)
   await registrarAuditoriaSincronizacao(sincronizacao, {
     inscrito: true,
     acaoFluxo: 'confirmação',
-    identificador: (data as any).identificador,
+    identificador: novoIdentificador,
     editalIdentificador: input.edital.identificador,
     anoLetivo: input.edital.ano_letivo,
   })
 
-  return { id: (data as any).id, identificador: (data as any).identificador }
+  return { id: novaId, identificador: novoIdentificador }
+}
+
+/**
+ * Registra na Auditoria a RECUSA de uma inscrição por cargo incompatível
+ * (ou sem cargo identificável) — entidade "Inscrição para Processo de
+ * Movimentação", ação "Recusa de Inscrição". Nunca lança: falha de auditoria
+ * não altera o comportamento da recusa.
+ */
+async function registrarRecusaCargoIncompativel(
+  edital: EditalAberto,
+  motivo: string,
+  mensagem: string,
+): Promise<void> {
+  try {
+    await registrarAuditoria({
+      entidade: 'Inscrição para Processo de Movimentação',
+      acao: 'Recusa de Inscrição',
+      descricao:
+        `Inscrição RECUSADA no edital ${edital.identificador} ` +
+        `(Edital nº ${edital.numero_edital}, Ano Letivo ${edital.ano_letivo}): o edital não ` +
+        `contempla o Cargo do candidato — somente editais com o cargo do candidato na lista ` +
+        `"Cargo(s) do Edital" aceitam inscrição. Motivo registrado: ${motivo}.`,
+      detalhes: {
+        tipo_evento: 'inscricao_movimentacao_recusa_cargo',
+        motivo,
+        edital_id: edital.id,
+        edital_identificador: edital.identificador,
+        numero_edital: edital.numero_edital,
+        ano_letivo: edital.ano_letivo,
+        mensagem_exibida: mensagem,
+      },
+    })
+  } catch (e) {
+    console.warn('Aviso: falha ao registrar auditoria da recusa por cargo incompatível:', e)
+  }
 }
 
 /**

@@ -26,8 +26,10 @@ import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
 import { useToast } from '@/hooks/use-toast'
 import {
   EditalAberto,
-  listarEditaisAbertos,
+  ListaEditaisCandidato,
+  listarEditaisAbertosDoCandidato,
   listarMinhasInscricoes,
+  MotivoListaVaziaEditais,
   rotuloFase,
   salvarInscricao,
   enviarEmailConfirmacaoInscricao,
@@ -69,6 +71,8 @@ export default function InscricaoMovimentacao() {
   const { toast } = useToast()
   const [carregando, setCarregando] = useState(true)
   const [editais, setEditais] = useState<EditalAberto[]>([])
+  const [cargoAtual, setCargoAtual] = useState<ListaEditaisCandidato['cargo']>(null)
+  const [motivoListaVazia, setMotivoListaVazia] = useState<MotivoListaVaziaEditais | null>(null)
   const [inscricoes, setInscricoes] = useState<InscricaoMovimentacao[]>([])
   const [editalSelecionado, setEditalSelecionado] = useState<EditalAberto | null>(null)
   const [concordou, setConcordou] = useState(false)
@@ -101,18 +105,20 @@ export default function InscricaoMovimentacao() {
     setCarregando(true)
     setErro(null)
     try {
-      const [abertos, minhas] = await Promise.all([
-        listarEditaisAbertos(),
+      const [listaCandidato, minhas] = await Promise.all([
+        listarEditaisAbertosDoCandidato(),
         listarMinhasInscricoes(),
       ])
-      setEditais(abertos)
+      setEditais(listaCandidato.editais)
+      setCargoAtual(listaCandidato.cargo)
+      setMotivoListaVazia(listaCandidato.motivoListaVazia)
       setInscricoes(minhas)
 
       // Restaura o passo e o edital escolhido (retorno de outra aba, ex. PDF do edital)
       const passoSalvo = sessionStorage.getItem(CHAVE_PASSO)
       const editalSalvoId = sessionStorage.getItem(CHAVE_EDITAL_ID)
       if (passoSalvo === '2' && editalSalvoId) {
-        const editalRestaurado = abertos.find((e) => e.id === editalSalvoId) ?? null
+        const editalRestaurado = listaCandidato.editais.find((e) => e.id === editalSalvoId) ?? null
         if (editalRestaurado) {
           setEditalSelecionado(editalRestaurado)
         } else {
@@ -323,20 +329,31 @@ export default function InscricaoMovimentacao() {
           </Card>
         ) : (
           <>
-            {/* Passo 1: escolha do edital aberto */}
+            {/* Passo 1: escolha do edital aberto (somente editais com o cargo do candidato) */}
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">1. Escolha o edital</CardTitle>
                 <CardDescription>
                   Somente editais com inscrições ABERTAS hoje, conforme a data do sistema e os
-                  períodos de inscrição (Educação Especial e Geral).
+                  períodos de inscrição (Educação Especial e Geral), e que contemplam o seu Cargo
+                  {cargoAtual?.cargo_nome ? ` (${cargoAtual.cargo_nome})` : ''} na lista "Cargo(s)
+                  do Edital".
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
                 {editais.length === 0 ? (
-                  <p className="text-sm text-muted-foreground py-2">
-                    Nenhum edital com inscrições abertas na data de hoje.
-                  </p>
+                  <Alert className="border-amber-200 bg-amber-50">
+                    <AlertTitle className="text-amber-800">
+                      Nenhum edital aberto para o seu cargo
+                    </AlertTitle>
+                    <AlertDescription className="text-amber-800">
+                      {motivoListaVazia === 'sem_cargo'
+                        ? 'Não foi possível identificar o Cargo do seu cadastro. Sem o cargo não é possível verificar a compatibilidade com os editais. Procure a administração do sistema.'
+                        : motivoListaVazia === 'sem_edital_aberto'
+                          ? 'Nenhum edital com inscrições abertas na data de hoje. Consulte o módulo Editais de Movimentação para conferir os períodos de inscrição.'
+                          : 'Nenhum dos editais com inscrições abertas contempla o Cargo do seu cadastro na lista "Cargo(s) do Edital". Você só pode se inscrever em editais que incluem o seu cargo.'}
+                    </AlertDescription>
+                  </Alert>
                 ) : (
                   editais.map((edital) => {
                     const selecionado = editalSelecionado?.id === edital.id

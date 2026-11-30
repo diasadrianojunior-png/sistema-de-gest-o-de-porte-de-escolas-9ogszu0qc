@@ -742,19 +742,19 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     categoria: 'Processamento',
     path: '/processamento/inscricao-movimentacao',
     resumo:
-      'Inscrição do próprio usuário logado em Editais de Movimentação com inscrições abertas (Educação Especial ou Geral), com concordância com os termos do edital, confirmação na tela, possibilidade de CANCELAMENTO da própria inscrição enquanto o período estiver aberto e SINCRONIZAÇÃO automática do atributo "Inscrição no Processo Seletivo" no módulo Profissional.',
+      'Inscrição do próprio usuário logado em Editais de Movimentação com inscrições abertas (Educação Especial ou Geral) que contemplam o CARGO do candidato (lista "Cargo(s) do Edital"), com concordância com os termos do edital, confirmação na tela, possibilidade de CANCELAMENTO da própria inscrição enquanto o período estiver aberto e SINCRONIZAÇÃO automática do atributo "Inscrição no Processo Seletivo" no módulo Profissional.',
     secoes: [
       {
         titulo: 'Objetivo',
         itens: [
-          'Permitir que o usuário logado se inscreva em um Processo de Movimentação, escolhendo entre os editais com inscrições abertas.',
+          'Permitir que o usuário logado se inscreva em um Processo de Movimentação, escolhendo entre os editais com inscrições abertas que contemplam o CARGO do candidato.',
           'A confirmação é feita na própria tela, com o número da inscrição (padrão INS-XXXX) e envio automático de e-mail de confirmação para o e-mail cadastrado do usuário (conta SMTP ativa do módulo Contas de E-mail).',
         ],
       },
       {
         titulo: 'Como se inscrever',
         itens: [
-          'Escolha o edital: a lista mostra SOMENTE os editais abertos na data de hoje (sistema), comparada com as datas de inscrição para Educação Especial e de inscrição Geral de cada edital.',
+          'Escolha o edital: a lista mostra SOMENTE os editais abertos na data de hoje (sistema) que incluem o Cargo do candidato na lista "Cargo(s) do Edital" — um edital pode aceitar vários cargos; o candidato só vê os que incluem o dele.',
           'Cada edital é apresentado com a fase aberta no momento (Inscrição — Educação Especial ou Inscrição Geral) e o ano letivo.',
           'Ao escolher o edital, o sistema apresenta um LINK para abrir o arquivo PDF oficial do edital; abra-o e leia-o antes de confirmar.',
           'O arquivo abre em outra aba do navegador: ao voltar para a aba do sistema, a tela PERMANECE no passo 2, com o edital selecionado e o campo de concordância — não é preciso escolher o edital novamente.',
@@ -784,6 +784,10 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Um usuário só pode se inscrever UMA vez em cada edital (bloqueio no banco, com mensagem amigável na tela); para trocar a inscrição, cancele a atual e inscreva-se de novo.',
           'A fase de inscrição é revalidada no momento de salvar: se o período encerrou enquanto a tela estava aberta, a inscrição é recusada.',
           'Os editais disponíveis vêm do módulo Editais de Movimentação (Cadastros Mestres); um edital sem período aberto hoje não aparece na lista.',
+          'O Cargo do candidato é identificado pelo vínculo do e-mail do usuário logado com o e-mail do Profissional e o cargo registrado em seu vínculo de vaga (profissional_vagas) — o MESMO mecanismo da Manifestação de Interesse.',
+          'O candidato SÓ VÊ e SÓ PODE SE INSCREVER em editais que contenham o cargo dele na lista "Cargo(s) do Edital" (tabela auxiliar do Edital). Candidato sem cargo identificado ou sem edital compatível vê o aviso "Nenhum edital aberto para o seu cargo".',
+          'A compatibilidade de cargo é validada NO SERVIDOR no momento de salvar (RPC inscrever_em_edital): mesmo contornando a tela, uma inscrição em edital que não contempla o cargo do candidato é RECUSADA, com mensagem amigável e registro na Auditoria.',
+          'A restrição é SOMENTE pelo cargo do edital — NÃO há filtro por Período nesta inscrição (o critério cargo + período é exclusivo da Manifestação de Interesse).',
           'A inscrição fica na listagem "Minhas inscrições" da própria tela, com edital, fase e data.',
         ],
       },
@@ -814,6 +818,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no novo grupo Processamento do Menu Principal.',
           'Cada inscrição confirmada é registrada na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Criação), com edital, fase e concordância com os termos.',
           'O cancelamento da própria inscrição também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Cancelamento), com o número INS-XXXX, o edital e a fase.',
+          'Uma inscrição RECUSADA por cargo incompatível (ou por falta de cargo identificável no candidato) é registrada na Auditoria com a ação "Recusa de Inscrição", citando o edital, o motivo e a mensagem exibida ao candidato.',
           'A atualização do atributo "Inscrição no Processo Seletivo" no Profissional também é registrada na Auditoria (entidade "Profissionais", ação Edição, com o código PRO-XXXX do profissional, o Ano Letivo e o valor novo — SIM na confirmação, NÃO no cancelamento).',
           'Se nenhum Profissional corresponder ao usuário logado, um aviso é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Edição) e a inscrição/cancelamento segue normalmente.',
           'O envio do e-mail de confirmação também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação "Envio de E-mail de Confirmação"), com o status do envio (sucesso ou falha, com o motivo).',
