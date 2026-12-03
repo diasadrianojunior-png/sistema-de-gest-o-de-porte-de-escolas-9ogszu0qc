@@ -55,8 +55,8 @@ const FORM_VAZIO: FormEdital = {
 
 export const EditalOcupacaoFuncoesPage = () => {
   const { toast } = useToast()
-  const { podeEditarModulo, carregandoPermissoes } = useAuth()
-  const podeEditar = podeEditarModulo('editais_ocupacao_funcoes')
+  const { isAdmin, canEdit, carregandoPermissoes } = useAuth()
+  const podeEditar = isAdmin || canEdit('editais_ocupacao_funcoes')
 
   const [editais, setEditais] = useState<EditalOcupacaoCarregado[]>([])
   const [funcoes, setFuncoes] = useState<Funcao[]>([])
@@ -69,14 +69,9 @@ export const EditalOcupacaoFuncoesPage = () => {
   const carregar = useCallback(async () => {
     setCarregando(true)
     try {
-      const [lista, cargos] = await Promise.all([getEditaisOcupacaoFuncoes(), getCargos()])
+      const [lista, funcoesTodas] = await Promise.all([getEditaisOcupacaoFuncoes(), getFuncoes()])
       setEditais(lista)
-      const todasFuncoes: Funcao[] = []
-      for (const cargo of cargos) {
-        const fs = await getFuncoes(cargo.id)
-        todasFuncoes.push(...fs)
-      }
-      setFuncoes(todasFuncoes)
+      setFuncoes(funcoesTodas)
     } catch (e) {
       toast({
         title: 'Erro ao carregar',

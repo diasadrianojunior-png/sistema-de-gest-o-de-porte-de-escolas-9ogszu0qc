@@ -828,6 +828,122 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'editais_ocupacao_funcoes',
+    titulo: 'Editais de Ocupação de Funções',
+    categoria: 'Processamento',
+    path: '/processamento/editais-ocupacao-funcoes',
+    resumo:
+      'Cadastro dos editais de inscrição para ocupação de funções: número gerado automaticamente (padrão EDT-XXXX), título, datas de início e término das inscrições, situação derivada das datas (Agendado / Inscrições Abertas / Encerrado) e vínculo do edital com as funções do catálogo que poderão ser escolhidas pelo candidato.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Criar e manter os editais usados pelo módulo "Inscrição e Manifestação de Interesse na Ocupação de Funções": só existe inscrição em edital cadastrado aqui e com inscrições abertas.',
+          'Cada edital define o período de inscrição e a lista de funções que o candidato pode escolher.',
+        ],
+      },
+      {
+        titulo: 'Atributos',
+        itens: [
+          'Número do edital: gerado automaticamente pelo sistema na gravação (padrão EDT-0001), não é digitado.',
+          'Título do edital: texto obrigatório, exibido ao candidato na tela de inscrição.',
+          'Início das inscrições e Término das inscrições: datas obrigatórias que definem o período de inscrição.',
+          'Situação: derivada automaticamente das datas e da data de hoje — Agendado (antes do início), Inscrições Abertas (dentro do período) e Encerrado (após o término).',
+          'Funções vinculadas: lista de funções do catálogo (Cadastros de Apoio) que poderão ser escolhidas na inscrição; ao menos uma deve ser vinculada.',
+        ],
+      },
+      {
+        titulo: 'Como usar',
+        itens: [
+          'Clique em "Novo Edital", informe o título, as datas de início e término das inscrições e marque as funções vinculadas; o número EDT-XXXX é gerado automaticamente.',
+          'Para alterar o edital ou as funções vinculadas, use "Editar" — é possível adicionar e remover funções da lista, e as alterações são gravadas com auditoria.',
+          'Para excluir, use "Excluir" e confirme no diálogo — a ação não pode ser desfeita; prefira restringir o período se quiser apenas impedir novas inscrições.',
+          'Acompanhe o badge de situação na listagem (Agendado / Inscrições Abertas / Encerrado) para saber em que ponto do período o edital está.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'Na inscrição, o candidato vê SOMENTE editais com inscrições abertas (data de hoje dentro do período) e só pode escolher funções vinculadas ao edital selecionado.',
+          'Um edital sem funções vinculadas não oferece opções ao candidato — vincule funções antes de abrir o período.',
+          'As funções listadas vêm do catálogo de Funções (Cadastros de Apoio), carregadas a partir dos cargos cadastrados.',
+          'A situação do edital é apenas derivada: não existe campo de situação para digitar; mudar as datas muda a situação.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta.',
+          'Criações, alterações e exclusões de editais são registradas na Auditoria (entidade "Edital de Ocupação de Função"), com autor e data/hora.',
+        ],
+      },
+    ],
+  },
+  {
+    menuKey: 'inscricao_ocupacao_funcoes',
+    titulo: 'Inscrição e Manifestação de Interesse na Ocupação de Funções',
+    categoria: 'Processamento',
+    path: '/processamento/inscricao-ocupacao-funcoes',
+    resumo:
+      'Inscrição do próprio usuário logado em editais de ocupação de funções com inscrições abertas (módulo Editais de Ocupação de Funções), com escolha das funções vinculadas ao edital, bloco "Programas da Educação Especial" (nota da Ficha de Avaliação, faltas injustificadas, Pós em EJA e multi-seleção de processos seletivos) e anexos obrigatórios conforme os processos selecionados e o regime de adaptação.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Permitir que o candidato se inscreva e manifeste interesse na ocupação de funções, escolhendo entre os editais com inscrições abertas.',
+          'A inscrição é gravada com identificador automático (padrão INS-XXXX), fica listada em "Minhas inscrições" e pode ser CANCELADA pelo próprio usuário enquanto estiver ATIVA.',
+        ],
+      },
+      {
+        titulo: 'Como se inscrever',
+        itens: [
+          'Escolha o edital: a lista mostra SOMENTE editais com inscrições abertas (definidas no módulo Editais de Ocupação de Funções), com número EDT-XXXX, título e data final.',
+          'Selecione as funções entre as VINCULADAS ao edital escolhido: ao trocar de edital, funções que não pertencem ao novo edital são removidas automaticamente da seleção.',
+          'No bloco "Programas da Educação Especial", informe a Nota da Ficha de Avaliação de Desempenho e o Número de Faltas Injustificadas no Ano em Curso (opcionais).',
+          'Indique se tem (ou não) Pós-Graduação em EJA; respondendo "Sim", informe a carga horária da Pós (mínimo 360 horas) e a instituição credenciada no MEC.',
+          'Marque os Processos Seletivos desejados (multi-seleção): Sala de Recursos Multifuncionais, Classe Especial, NAEE e Apoio Pedagógico.',
+          'Revise os anexos obrigatórios exibidos para a sua combinação de processos, anexe os arquivos (PDF, JPG ou PNG) e clique em "Gravar Inscrição".',
+          'A inscrição gravada aparece em "Minhas inscrições" com o número INS-XXXX, o edital, as funções, os processos e a quantidade de anexos.',
+        ],
+      },
+      {
+        titulo: 'Anexos obrigatórios',
+        itens: [
+          'Apoio Pedagógico: exige o Certificado de Curso de Formação Continuada em Educação Especial.',
+          'Qualquer um dos três Programas da Educação Especial (Sala de Recursos Multifuncionais, Classe Especial ou NAEE): exige o Certificado de Conclusão da Pós-Graduação Lato Sensu em Educação de Jovens e Adultos, com carga horária mínima de 360 horas e instituição credenciada no MEC, e o Histórico Escolar da Pós-Graduação Lato Sensu em Educação de Jovens e Adultos.',
+          'Mais de um processo selecionado: TODOS os documentos exigidos por cada processo selecionado são obrigatórios (os requisitos se somam).',
+          'Regime de adaptação ("Participo pelo regime de adaptação" marcado): exige Laudo Médico e Inspeção Médica, OBRIGATÓRIOS, exibidos em bloco próprio da tela.',
+          'A gravação é BLOQUEADA sem um anexo obrigatório, com mensagem clara dizendo qual documento falta.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'Só existe inscrição em edital do módulo Editais de Ocupação de Funções com inscrições abertas; um edital sem período aberto não aparece na lista.',
+          'Só é possível escolher funções vinculadas ao edital selecionado — a validação bloqueia funções de outro edital.',
+          'Para os processos da Educação Especial (Sala de Recursos Multifuncionais, Classe Especial ou NAEE) é obrigatório declarar Pós-Graduação em EJA = "Sim", com carga horária mínima de 360 horas e instituição credenciada no MEC informadas.',
+          'A nota da ficha deve ser numérica e o número de faltas, inteiro não negativo, quando informados.',
+          'Existe UMA inscrição por usuário em cada edital (upsert): gravar de novo no mesmo edital atualiza a inscrição existente.',
+        ],
+      },
+      {
+        titulo: 'Cancelar a própria inscrição',
+        itens: [
+          'Em "Minhas inscrições", inscrições ATIVAS do próprio usuário logado oferecem o botão "Cancelar".',
+          'Ao cancelar, o status da inscrição muda para CANCELADA e a operação é registrada na Auditoria com o número INS-XXXX.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta e não permite registrar inscrições.',
+          'Cada inscrição gravada e cada cancelamento são registrados na Auditoria (entidade "Inscrição Ocupação de Função"), com autor e data/hora.',
+          'Os anexos são enviados ao bucket privado "inscricoes-ocupacao-funcoes" do Supabase Storage e registrados em tabela própria, um arquivo por tipo de documento.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'migracao_vagas',
     titulo: 'Migração de Vagas',
     categoria: 'Processamento',

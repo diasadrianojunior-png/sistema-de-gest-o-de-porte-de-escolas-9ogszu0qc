@@ -44,8 +44,8 @@ interface DocSelecionado {
 
 export const InscricaoOcupacaoFuncoesPage = () => {
   const { toast } = useToast()
-  const { user, podeEditarModulo, carregandoPermissoes } = useAuth()
-  const podeEditar = podeEditarModulo('inscricao_ocupacao_funcoes')
+  const { user, isAdmin, canEdit, carregandoPermissoes } = useAuth()
+  const podeEditar = isAdmin || canEdit('inscricao_ocupacao_funcoes')
 
   const [editais, setEditais] = useState<EditalOcupacaoCarregado[]>([])
   const [inscricoes, setInscricoes] = useState<InscricaoOcupacaoCarregada[]>([])

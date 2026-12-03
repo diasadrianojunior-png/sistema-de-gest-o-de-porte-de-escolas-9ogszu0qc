@@ -9,7 +9,7 @@ import { registrarAuditoria, getUsuarioAtualParaAuditoria } from '@/services/aud
 import type { EditalOcupacaoCarregado } from '@/services/editais-ocupacao-funcoes'
 import type { Funcao } from '@/types/gestao-escolar'
 
-export const ENTIDADE_AUDITORIA_INSCRICAO_OCUPACAO = 'Inscrição Ocupação de Função'
+export const ENTIDADE_AUDITORIA_INSCRICAO_OCUPACAO = 'Inscrição de Ocupação de Função'
 
 export const PROCESSOS_SELETIVOS = [
   'SALA_RECURSOS_MULTIFUNCIONAIS',
@@ -253,6 +253,7 @@ export const gravarInscricaoOcupacao = async (
 
   const payload = {
     edital_id: input.edital_id,
+    user_id: usuario.id,
     nota_ficha_avaliacao: input.nota_ficha_avaliacao,
     faltas_injustificadas_ano: input.faltas_injustificadas_ano,
     pos_graduacao_eja: input.pos_graduacao_eja,
@@ -301,11 +302,11 @@ export const gravarInscricaoOcupacao = async (
 
   await registrarAuditoria({
     entidade: ENTIDADE_AUDITORIA_INSCRICAO_OCUPACAO,
-    entidade_id: inscricaoId,
-    acao: 'criar',
+    registro_codigo: inscricao.identificador ?? null,
+    acao: 'Criação',
     descricao: `Inscrição ${inscricao.identificador ?? ''} no edital gravada`.trim(),
     usuario_id: usuario?.id,
-    nome_usuario: usuario?.nome,
+    usuario_nome: usuario?.nome,
   })
 
   const carregada = await getInscricaoOcupacaoPorId(inscricaoId)
@@ -326,11 +327,11 @@ export const cancelarInscricaoOcupacao = async (
   const usuario = await getUsuarioAtualParaAuditoria()
   await registrarAuditoria({
     entidade: ENTIDADE_AUDITORIA_INSCRICAO_OCUPACAO,
-    entidade_id: inscricao.id,
-    acao: 'cancelar',
+    registro_codigo: inscricao.identificador ?? null,
+    acao: 'Cancelamento',
     descricao: `Inscrição ${inscricao.identificador ?? ''} cancelada`.trim(),
     usuario_id: usuario?.id,
-    nome_usuario: usuario?.nome,
+    usuario_nome: usuario?.nome,
   })
 }
 

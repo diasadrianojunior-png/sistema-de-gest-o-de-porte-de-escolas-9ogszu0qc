@@ -106,7 +106,7 @@ export const getEditaisAbertosOcupacao = async (): Promise<EditalOcupacaoCarrega
       else if (v.funcoes) funcoes.push(v.funcoes)
     }
     const { editais_ocupacao_funcoes_vinculos: _omit, ...edital } = e as Record<string, unknown>
-    return { ...(edital as EditalOcupacaoFuncao), funcoes }
+    return { ...(edital as unknown as EditalOcupacaoFuncao), funcoes }
   })
 }
 
@@ -135,7 +135,7 @@ export const getEditalOcupacaoPorId = async (
     else if (v.funcoes) funcoes.push(v.funcoes)
   }
   const { editais_ocupacao_funcoes_vinculos: _omit, ...edital } = data as Record<string, unknown>
-  return { ...(edital as EditalOcupacaoFuncao), funcoes }
+  return { ...(edital as unknown as EditalOcupacaoFuncao), funcoes }
 }
 
 /** Salva (cria ou edita) o edital e reaplica a lista completa de vínculos. */
@@ -167,11 +167,11 @@ export const salvarEditalOcupacao = async (
 
     await registrarAuditoria({
       entidade: ENTIDADE_AUDITORIA_EDITAL_OCUPACAO,
-      entidade_id: input.id,
-      acao: 'editar',
+      registro_codigo: data.identificador ?? null,
+      acao: 'Edição',
       descricao: `Edital ${data.identificador ?? ''} — ${data.titulo} atualizado`.trim(),
       usuario_id: usuario?.id,
-      nome_usuario: usuario?.nome,
+      usuario_nome: usuario?.nome,
     })
   } else {
     const { data, error } = await supabase
@@ -184,11 +184,11 @@ export const salvarEditalOcupacao = async (
 
     await registrarAuditoria({
       entidade: ENTIDADE_AUDITORIA_EDITAL_OCUPACAO,
-      entidade_id: data.id,
-      acao: 'criar',
+      registro_codigo: data.identificador ?? null,
+      acao: 'Criação',
       descricao: `Edital ${data.identificador ?? ''} — ${data.titulo} criado`.trim(),
       usuario_id: usuario?.id,
-      nome_usuario: usuario?.nome,
+      usuario_nome: usuario?.nome,
     })
   }
 
@@ -219,10 +219,10 @@ export const deleteEditalOcupacao = async (edital: EditalOcupacaoCarregado): Pro
   const usuario = await getUsuarioAtualParaAuditoria()
   await registrarAuditoria({
     entidade: ENTIDADE_AUDITORIA_EDITAL_OCUPACAO,
-    entidade_id: edital.id,
-    acao: 'excluir',
+    registro_codigo: edital.identificador ?? null,
+    acao: 'Exclusão',
     descricao: `Edital ${edital.identificador ?? ''} — ${edital.titulo} excluído`.trim(),
     usuario_id: usuario?.id,
-    nome_usuario: usuario?.nome,
+    usuario_nome: usuario?.nome,
   })
 }

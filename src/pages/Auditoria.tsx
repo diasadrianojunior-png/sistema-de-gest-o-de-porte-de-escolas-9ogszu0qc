@@ -358,6 +358,12 @@ export default function Auditoria() {
                   <SelectItem value="Manifestação de Interesse">
                     Manifestação de Interesse na Movimentação
                   </SelectItem>
+                  <SelectItem value="Edital de Ocupação de Função">
+                    Editais de Ocupação de Funções
+                  </SelectItem>
+                  <SelectItem value="Inscrição de Ocupação de Função">
+                    Inscrição e Manifestação de Interesse na Ocupação de Funções
+                  </SelectItem>
                   <SelectItem value="Importação de Profissionais">
                     Importação de Profissionais
                   </SelectItem>

@@ -33,6 +33,8 @@ import MigracaoVagas from './pages/MigracaoVagas'
 import ManifestacaoInteresse from './pages/ManifestacaoInteresse'
 import ImportacaoProfissionais from './pages/ImportacaoProfissionais'
 import ImportacaoVagas from './pages/ImportacaoVagas'
+import { EditalOcupacaoFuncoesPage } from './pages/EditalOcupacaoFuncoes'
+import { InscricaoOcupacaoFuncoesPage } from './pages/InscricaoOcupacaoFuncoes'
 import { RouteGuard } from './components/RouteGuard'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import NotFound from './pages/NotFound'
@@ -155,6 +157,22 @@ const App = () => (
                 element={
                   <RouteGuard menuKey="importacao_vagas">
                     <ImportacaoVagas />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/processamento/editais-ocupacao-funcoes"
+                element={
+                  <RouteGuard menuKey="editais_ocupacao_funcoes">
+                    <EditalOcupacaoFuncoesPage />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/processamento/inscricao-ocupacao-funcoes"
+                element={
+                  <RouteGuard menuKey="inscricao_ocupacao_funcoes">
+                    <InscricaoOcupacaoFuncoesPage />
                   </RouteGuard>
                 }
               />
