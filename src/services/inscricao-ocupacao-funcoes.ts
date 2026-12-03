@@ -6,7 +6,10 @@
 
 import { supabase } from '@/lib/supabase/client'
 import { registrarAuditoria, getUsuarioAtualParaAuditoria } from '@/services/auditoria'
-import type { EditalOcupacaoCarregado } from '@/services/editais-ocupacao-funcoes'
+import {
+  derivarSituacaoEditalOcupacao,
+  type EditalOcupacaoCarregado,
+} from '@/services/editais-ocupacao-funcoes'
 import type { Funcao } from '@/types/gestao-escolar'
 
 export const ENTIDADE_AUDITORIA_INSCRICAO_OCUPACAO = 'Inscrição de Ocupação de Função'
@@ -200,6 +203,37 @@ export const validarInscricaoOcupacao = (
   return erros
 }
 
+/**
+ * Revalida a janela de inscrições no banco, na hora da gravação (não confia
+ * nas datas vindas do formulário — recarrega o edital pelo banco). Lança erro
+ * com o período formatado quando a inscrição está fora da janela.
+ */
+export const validarJanelaInscricaoOcupacao = async (editalId: string): Promise<void> => {
+  if (!editalId) return
+
+  const { data, error } = await supabase
+    .from('editais_ocupacao_funcoes')
+    .select('data_inicio_inscricao, data_termino_inscricao')
+    .eq('id', editalId)
+    .maybeSingle()
+
+  if (error) throw new Error(`Erro ao validar o período de inscrições do edital: ${error.message}`)
+  if (!data) throw new Error('Edital de inscrição não encontrado. Revise a seleção.')
+
+  const situacao = derivarSituacaoEditalOcupacao(
+    data.data_inicio_inscricao,
+    data.data_termino_inscricao,
+  )
+  if (situacao !== 'ABERTO') {
+    const formatar = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
+    throw new Error(
+      `As inscrições deste edital não estão abertas. Período de inscrições: ${formatar(
+        data.data_inicio_inscricao,
+      )} a ${formatar(data.data_termino_inscricao)}.`,
+    )
+  }
+}
+
 const garantirBucket = async (): Promise<void> => {
   const { data: buckets } = await supabase.storage.listBuckets()
   if (!buckets?.some((b) => b.name === BUCKET)) {
@@ -248,6 +282,10 @@ export const gravarInscricaoOcupacao = async (
 ): Promise<InscricaoOcupacaoCarregada> => {
   const erros = validarInscricaoOcupacao(input, funcoesDoEdital)
   if (erros.length > 0) throw new Error(erros.join(' '))
+
+  // Janela de inscrições revalidada no banco ANTES de qualquer escrita:
+  // nada é gravado (inscrição, anexos, auditoria) quando está fechada.
+  await validarJanelaInscricaoOcupacao(input.edital_id)
 
   const usuario = await getUsuarioAtualParaAuditoria()
 
