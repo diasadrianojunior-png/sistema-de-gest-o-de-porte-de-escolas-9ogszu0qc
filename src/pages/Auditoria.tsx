@@ -356,7 +356,7 @@ export default function Auditoria() {
                   </SelectItem>
                   <SelectItem value="Migração de Vagas">Migração de Vagas</SelectItem>
                   <SelectItem value="Manifestação de Interesse">
-                    Manifestação de Interesse
+                    Manifestação de Interesse na Movimentação
                   </SelectItem>
                   <SelectItem value="Importação de Profissionais">
                     Importação de Profissionais

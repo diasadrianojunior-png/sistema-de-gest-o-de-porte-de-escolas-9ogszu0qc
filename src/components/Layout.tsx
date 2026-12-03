@@ -1364,7 +1364,7 @@ export default function Layout() {
                               <HandHeart
                                 className={`w-4 h-4 shrink-0 ${isManifestacaoInteresseActive ? 'text-white' : 'text-slate-500'}`}
                               />
-                              <span>Manifestação de Interesse</span>
+                              <span>Manifestação de Interesse na Movimentação</span>
                             </NavLink>
                           )}
                           {canViewImportacaoProfissionais && (
@@ -1472,7 +1472,7 @@ export default function Layout() {
                             <NavLink
                               to="/processamento/manifestacao-interesse"
                               onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Manifestação de Interesse"
+                              title="Manifestação de Interesse na Movimentação"
                               className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                                 isManifestacaoInteresseActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
@@ -1482,7 +1482,9 @@ export default function Layout() {
                               <HandHeart
                                 className={`w-3.5 h-3.5 shrink-0 ${isManifestacaoInteresseActive ? 'text-white' : 'text-slate-400'}`}
                               />
-                              <span className="truncate">Manifestação de Interesse</span>
+                              <span className="truncate">
+                                Manifestação de Interesse na Movimentação
+                              </span>
                             </NavLink>
                           )}
                           {canViewImportacaoProfissionais && (
@@ -1801,7 +1803,7 @@ export default function Layout() {
                       : isMigracaoVagasActive
                         ? 'Migração de Vagas'
                         : isManifestacaoInteresseActive
-                          ? 'Manifestação de Interesse'
+                          ? 'Manifestação de Interesse na Movimentação'
                           : isImportacaoProfissionaisActive
                             ? 'Importação de Profissionais'
                             : isImportacaoVagasActive

@@ -15,7 +15,8 @@ import { corsHeaders } from '../_shared/cors.ts'
  * - A conta SMTP é a ativa do módulo Contas de E-mail (public.contas_email,
  *   via RPC obter_conta_smtp_ativa, que decripta a senha com pgcrypto).
  *
- * Além disso, trata a ação `manifestacao` do módulo Manifestação de Interesse:
+ * Além disso, trata a ação `manifestacao` do módulo Manifestação de Interesse
+ * na Movimentação:
  * recebe a lista de vagas escolhidas com as respectivas prioridades e monta um
  * e-mail próprio (assunto/corpo distintos).
  *
@@ -164,7 +165,7 @@ Deno.serve(async (req: Request) => {
       .join('\n')
 
     const emailSubject = ehManifestacao
-      ? 'Manifestação de Interesse - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
+      ? 'Manifestação de Interesse na Movimentação - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
       : ehCancelamento
         ? 'Cancelamento de Inscrição - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
         : 'Confirmação de Inscrição - Processo de Movimentação - Sistema de Gestão de Porte de Escolas'
@@ -173,7 +174,7 @@ Deno.serve(async (req: Request) => {
       ? [
           'Olá,',
           '',
-          'Sua Manifestação de Interesse foi REGISTRADA com sucesso.',
+          'Sua Manifestação de Interesse na Movimentação foi REGISTRADA com sucesso.',
           '',
           `Manifestação: ${inscricaoId}`,
           `Edital: ${editalIdent} (Edital nº ${editalNum}, Ano Letivo ${anoLetivo})`,
@@ -247,7 +248,7 @@ Deno.serve(async (req: Request) => {
                    <h2 style="margin: 0 0 16px 0; color: #0f172a; font-size: 17px; font-weight: 600;">
                     ${
                       ehManifestacao
-                        ? 'Manifestação de interesse registrada'
+                        ? 'Manifestação de interesse na movimentação registrada'
                         : ehCancelamento
                           ? 'Inscrição cancelada'
                           : 'Inscrição aceita e registrada'
@@ -259,7 +260,7 @@ Deno.serve(async (req: Request) => {
                    <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #334155;">
                     ${
                       ehManifestacao
-                        ? 'Sua <strong>Manifestação de Interesse</strong> no <strong>Processo de Movimentação</strong> foi ' +
+                        ? 'Sua <strong>Manifestação de Interesse na Movimentação</strong> no <strong>Processo de Movimentação</strong> foi ' +
                           '<strong>registrada</strong> com sucesso. O número da manifestação é:'
                         : ehCancelamento
                           ? 'Sua inscrição no <strong>Processo de Movimentação</strong> foi ' +

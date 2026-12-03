@@ -784,10 +784,10 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Um usuário só pode se inscrever UMA vez em cada edital (bloqueio no banco, com mensagem amigável na tela); para trocar a inscrição, cancele a atual e inscreva-se de novo.',
           'A fase de inscrição é revalidada no momento de salvar: se o período encerrou enquanto a tela estava aberta, a inscrição é recusada.',
           'Os editais disponíveis vêm do módulo Editais de Movimentação (Cadastros Mestres); um edital sem período aberto hoje não aparece na lista.',
-          'O Cargo do candidato é identificado pelo vínculo do e-mail do usuário logado com o e-mail do Profissional e o cargo registrado em seu vínculo de vaga (profissional_vagas) — o MESMO mecanismo da Manifestação de Interesse.',
+          'O Cargo do candidato é identificado pelo vínculo do e-mail do usuário logado com o e-mail do Profissional e o cargo registrado em seu vínculo de vaga (profissional_vagas) — o MESMO mecanismo da Manifestação de Interesse na Movimentação.',
           'O candidato SÓ VÊ e SÓ PODE SE INSCREVER em editais que contenham o cargo dele na lista "Cargo(s) do Edital" (tabela auxiliar do Edital). Candidato sem cargo identificado ou sem edital compatível vê o aviso "Nenhum edital aberto para o seu cargo".',
           'A compatibilidade de cargo é validada NO SERVIDOR no momento de salvar (RPC inscrever_em_edital): mesmo contornando a tela, uma inscrição em edital que não contempla o cargo do candidato é RECUSADA, com mensagem amigável e registro na Auditoria.',
-          'A restrição é SOMENTE pelo cargo do edital — NÃO há filtro por Período nesta inscrição (o critério cargo + período é exclusivo da Manifestação de Interesse).',
+          'A restrição é SOMENTE pelo cargo do edital — NÃO há filtro por Período nesta inscrição (o critério cargo + período é exclusivo da Manifestação de Interesse na Movimentação).',
           'A inscrição fica na listagem "Minhas inscrições" da própria tela, com edital, fase e data.',
         ],
       },
@@ -870,7 +870,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   },
   {
     menuKey: 'manifestacao_interesse',
-    titulo: 'Manifestação de Interesse',
+    titulo: 'Manifestação de Interesse na Movimentação',
     categoria: 'Processamento',
     path: '/processamento/manifestacao-interesse',
     resumo:

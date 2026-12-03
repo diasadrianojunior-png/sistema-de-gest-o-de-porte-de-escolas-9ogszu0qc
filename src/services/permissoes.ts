@@ -161,7 +161,7 @@ export const MENUS_SISTEMA_PADRAO: Array<{
   },
   {
     key: 'manifestacao_interesse',
-    label: 'Manifestação de Interesse',
+    label: 'Manifestação de Interesse na Movimentação',
     path: '/processamento/manifestacao-interesse',
     suporta_edicao: true,
     ordem: 13,
@@ -376,7 +376,7 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     },
     {
       menu_key: 'manifestacao_interesse',
-      menu_label: 'Manifestação de Interesse',
+      menu_label: 'Manifestação de Interesse na Movimentação',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,
