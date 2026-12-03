@@ -1,0 +1,352 @@
+/**
+ * Importação de Profissionais — serviço cliente.
+ *
+ * Lê o XLSX da CAME (aba "Profissionais 2") no navegador com o SheetJS carregado
+ * em RUNTIME via CDN jsdelivr (padrão do projeto, igual ao pdf.js em
+ * profissionais-indice.ts: package.json é bloqueado por preventAI, nenhuma
+ * dependência nova via npm).
+ *
+ * Pré-visualização obrigatória antes de gravar; a gravação é 100% server-side
+ * via edge function `importar-profissionais` (service role + auditoria).
+ */
+
+import { supabase } from '@/lib/supabase/client'
+import {
+  processarCelulaTitulo,
+  ClassificacaoTitulo,
+  TituloNormalizado,
+  ROTULOS_CLASSIFICACAO,
+} from './profissionais-importacao-parser'
+
+const URL_SHEETJS_CDN = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
+
+let carregandoSheetJS: Promise<any> | null = null
+
+/** Carrega o SheetJS via CDN uma única vez por sessão (sem npm). */
+export async function carregarSheetJS(): Promise<any> {
+  const w = window as any
+  if (w.XLSX) return w.XLSX
+  if (!carregandoSheetJS) {
+    carregandoSheetJS = new Promise((resolve, reject) => {
+      const script = document.createElement('script')
+      script.src = URL_SHEETJS_CDN
+      script.async = true
+      script.onload = () => {
+        if ((window as any).XLSX) resolve((window as any).XLSX)
+        else reject(new Error('SheetJS não ficou disponível após o carregamento.'))
+      }
+      script.onerror = () =>
+        reject(new Error('Falha ao carregar o leitor de planilhas (CDN). Verifique a conexão.'))
+      document.head.appendChild(script)
+    })
+  }
+  return carregandoSheetJS
+}
+
+export interface LinhaProfissionalXlsx {
+  linha: number
+  nome: string
+  email: string
+  unidade_nome: string
+  cpf: string
+  cargos: string[]
+  codigos_sama: string[]
+  celulasBrutas: (string | null)[]
+}
+
+export interface FormacaoPrevia {
+  titulo: string
+  horas: number | null
+  observacao: string | null
+  original: string
+  ordem: 1 | 2 | 3
+  classificacao: ClassificacaoTitulo
+  especialidade: string | null
+  motivoExcecao: string | null
+}
+
+export interface LinhaPreviaImportacao extends LinhaProfissionalXlsx {
+  acao: 'CRIAR' | 'ATUALIZAR' | 'IGNORAR'
+  formacoes: FormacaoPrevia[]
+  temEspecialidadeAtribuida: boolean
+  temExcecao: boolean
+}
+
+export interface PreviaImportacao {
+  totalLinhas: number
+  importados: number
+  atualizados: number
+  ignorados: number
+  comEspecialidadeAtribuida: number
+  foraDaEducacao: number
+  emExcecao: number
+  titulosNormalizados: Array<{
+    original: string
+    titulo: string
+    horas: number | null
+    observacao: string | null
+  }>
+  linhas: LinhaPreviaImportacao[]
+}
+
+export interface ResultadoImportacao {
+  success: boolean
+  error?: string
+  resultado?: {
+    importados: number
+    atualizados: number
+    formacoes_criadas: number
+    formacoes_atualizadas: number
+    especialidades_atribuidas: number
+    excecoes: number
+  }
+  excecoes?: Array<{ nome: string; email: string; original: string; motivo: string }>
+}
+
+function celulaTexto(v: unknown): string {
+  if (v === null || v === undefined) return ''
+  return String(v).trim()
+}
+
+/** Localiza pelo nome da coluna, tolerando variações de caixa/espaço. */
+function montarMapaColunas(row: Record<string, unknown>): Record<string, string> {
+  const mapa: Record<string, string> = {}
+  for (const key of Object.keys(row)) {
+    const limpa = key.replace(/\s+/g, '').toLowerCase()
+    mapa[limpa] = key
+  }
+  return mapa
+}
+
+function pegarValor(
+  row: Record<string, unknown>,
+  mapa: Record<string, string>,
+  nomesPossiveis: string[],
+): string {
+  for (const nome of nomesPossiveis) {
+    const chave = mapa[nome.replace(/\s+/g, '').toLowerCase()]
+    if (chave !== undefined) {
+      const v = celulaTexto(row[chave])
+      if (v) return v
+    }
+  }
+  return ''
+}
+
+/**
+ * Faz o PARSE completo do arquivo (somente leitura, nada é gravado):
+ * - aba "Profissionais 2"
+ * - agrupa as 1.453 linhas por e-mail (o mesmo profissional pode repetir
+ *   por ter mais de uma matrícula/cargo — formações são acumuladas)
+ */
+export async function previaImportacaoProfissionais(arquivo: File): Promise<PreviaImportacao> {
+  const XLSX = await carregarSheetJS()
+  const buffer = await arquivo.arrayBuffer()
+  const wb = XLSX.read(buffer, { type: 'array' })
+  const nomeAba =
+    wb.SheetNames.find((n: string) => n.toLowerCase().includes('profissionais')) ?? wb.SheetNames[0]
+  if (!nomeAba) throw new Error('O arquivo não possui aba de profissionais.')
+  const sheet = wb.Sheets[nomeAba]
+  const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: null })
+
+  const linhasAgrupadas = new Map<string, LinhaProfissionalXlsx & { _chave: string }>()
+
+  for (let i = 0; i < json.length; i++) {
+    const row = json[i]
+    const mapa = montarMapaColunas(row)
+    const nome = pegarValor(row, mapa, ['nome', 'nome completo', 'profissional'])
+    const email = pegarValor(row, mapa, ['e-mail', 'email', 'e-mail institucional']).toLowerCase()
+    const unidade = pegarValor(row, mapa, [
+      'unidade',
+      'unidade escolar',
+      'lotação',
+      'lotacao',
+      'escola',
+    ])
+    const cpf = pegarValor(row, mapa, ['cpf'])
+    const cargos: string[] = []
+    for (const c of ['cargo', 'cargos']) {
+      const v = pegarValor(row, mapa, [c])
+      if (v)
+        cargos.push(
+          ...v
+            .split(/[;,]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        )
+    }
+    const codigosSama: string[] = []
+    for (const c of ['código sama', 'codigo sama', 'sama']) {
+      const v = pegarValor(row, mapa, [c])
+      if (v)
+        codigosSama.push(
+          ...v
+            .split(/[;,]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        )
+    }
+    const celulas = [
+      pegarValor(row, mapa, ['especialidade_1', 'especialidade1', 'pós 1', 'pos 1']),
+      pegarValor(row, mapa, ['especialidade_2', 'especialidade2', 'pós 2', 'pos 2']),
+      pegarValor(row, mapa, ['especialidade_3', 'especialidade3', 'pós 3', 'pos 3']),
+    ]
+
+    const chave = email || `sem-email::${nome.toLowerCase()}`
+    const existente = linhasAgrupadas.get(chave)
+    if (existente) {
+      // Acumula cargos/SAMA/células adicionais do mesmo profissional
+      for (const c of cargos) if (!existente.cargos.includes(c)) existente.cargos.push(c)
+      for (const s of codigosSama)
+        if (!existente.codigos_sama.includes(s)) existente.codigos_sama.push(s)
+      if (unidade && !existente.unidade_nome) existente.unidade_nome = unidade
+      if (cpf && !existente.cpf) existente.cpf = cpf
+      for (let k = 0; k < 3; k++) {
+        if (celulas[k] && !existente.celulasBrutas[k]) existente.celulasBrutas[k] = celulas[k]
+      }
+    } else {
+      linhasAgrupadas.set(chave, {
+        linha: i + 2, // +2: cabeçalho + 1-based
+        nome,
+        email,
+        unidade_nome: unidade,
+        cpf,
+        cargos,
+        codigos_sama: codigosSama,
+        celulasBrutas: celulas,
+      })
+    }
+  }
+
+  const linhas: LinhaPreviaImportacao[] = []
+  const titulosNormalizados: PreviaImportacao['titulosNormalizados'] = []
+  let comEspecialidadeAtribuida = 0
+  let foraDaEducacao = 0
+  let emExcecao = 0
+  let importados = 0
+  let atualizados = 0
+  let ignorados = 0
+
+  for (const grp of linhasAgrupadas.values()) {
+    const formacoes: FormacaoPrevia[] = []
+    let temEspecialidade = false
+    let temExcecao = false
+    for (let k = 0; k < grp.celulasBrutas.length; k++) {
+      const bruta = grp.celulasBrutas[k]
+      if (!bruta) continue
+      const processada = processarCelulaTitulo(bruta)
+      const normalizado: TituloNormalizado = processada.normalizado
+      if (processada.classificacao === 'INVALIDO_EXCECAO') {
+        temExcecao = true
+        emExcecao++
+      } else {
+        if (processada.classificacao === 'FORA_DA_EDUCACAO') foraDaEducacao++
+        if (processada.especialidadeAtribuida) temEspecialidade = true
+        formacoes.push({
+          titulo: normalizado.titulo,
+          horas: normalizado.horas,
+          observacao: normalizado.observacao,
+          original: normalizado.original,
+          ordem: (k + 1) as 1 | 2 | 3,
+          classificacao: processada.classificacao,
+          especialidade: processada.especialidadeAtribuida,
+          motivoExcecao: processada.motivoExcecao,
+        })
+        titulosNormalizados.push({
+          original: normalizado.original,
+          titulo: normalizado.titulo,
+          horas: normalizado.horas,
+          observacao: normalizado.observacao,
+        })
+      }
+    }
+    const temFormacao = formacoes.length > 0
+    let acao: 'CRIAR' | 'ATUALIZAR' | 'IGNORAR' = 'IGNORAR'
+    if (temFormacao || temEspecialidade) {
+      acao = 'ATUALIZAR' // prévia: decidido em runtime pela edge (existência por e-mail)
+      atualizados++
+    } else {
+      ignorados++
+    }
+    linhas.push({
+      ...grp,
+      acao,
+      formacoes,
+      temEspecialidadeAtribuida: temEspecialidade,
+      temExcecao,
+    })
+    if (temEspecialidade) comEspecialidadeAtribuida++
+    if (acao === 'CRIAR' || acao === 'ATUALIZAR') importados++
+  }
+
+  return {
+    totalLinhas: json.length,
+    importados,
+    atualizados,
+    ignorados,
+    comEspecialidadeAtribuida,
+    foraDaEducacao,
+    emExcecao,
+    titulosNormalizados: titulosNormalizados.slice(0, 30),
+    linhas,
+  }
+}
+
+/** Chama a edge function importar-profissionais (gravação server-side). */
+export async function gravarImportacaoProfissionais(
+  linhas: LinhaPreviaImportacao[],
+): Promise<ResultadoImportacao> {
+  const payload = linhas.map((l) => ({
+    nome: l.nome,
+    email: l.email,
+    unidade_nome: l.unidade_nome,
+    cpf: l.cpf,
+    cargos: l.cargos,
+    codigos_sama: l.codigos_sama,
+    formacoes: l.formacoes
+      .filter((f) => f.classificacao !== 'INVALIDO_EXCECAO')
+      .map((f) => ({
+        titulo: f.titulo,
+        horas: f.horas,
+        observacao: f.observacao,
+        original: f.original,
+        ordem: f.ordem,
+        especialidade_nome: f.especialidade,
+      })),
+    excecoes: l.formacoes
+      .filter((f) => f.classificacao === 'INVALIDO_EXCECAO')
+      .map((f) => ({ original: f.original, motivo: f.motivoExcecao ?? '' })),
+  }))
+
+  const { data, error } = await (supabase as any).functions.invoke('importar-profissionais', {
+    body: { linhas: payload },
+  })
+  if (error) {
+    throw new Error(error.message || 'Falha ao chamar o serviço de importação.')
+  }
+  return (data ?? {}) as ResultadoImportacao
+}
+
+/** Carrega as exceções da última importação (lista navegável/corrigível). */
+export async function carregarExcecoesImportacao(): Promise<
+  Array<{
+    id: string
+    nome_profissional: string
+    email_profissional: string
+    original: string
+    motivo: string
+    resolvido: boolean
+    especialidade_nome_corrigida: string | null
+  }>
+> {
+  const { data, error } = await (supabase as any)
+    .from('importacoes_profissionais_excecoes')
+    .select('*')
+    .eq('resolvido', false)
+    .order('created_at', { ascending: false })
+    .limit(500)
+  if (error) throw error
+  return data ?? []
+}
+
+export { ROTULOS_CLASSIFICACAO }
