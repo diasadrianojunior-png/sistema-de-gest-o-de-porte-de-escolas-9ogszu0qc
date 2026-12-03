@@ -150,6 +150,9 @@ export default function Layout() {
   const isImportacaoProfissionaisActive =
     location.pathname === '/processamento/importacao-profissionais'
   const isImportacaoVagasActive = location.pathname === '/processamento/importacao-vagas'
+  const isEditalOcupacaoActive = location.pathname === '/processamento/editais-ocupacao-funcoes'
+  const isInscricaoOcupacaoActive =
+    location.pathname === '/processamento/inscricao-ocupacao-funcoes'
   const isProcessamentoActive = location.pathname.startsWith('/processamento')
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
 
@@ -175,6 +178,8 @@ export default function Layout() {
   const canViewManifestacaoInteresse = canView('manifestacao_interesse')
   const canViewImportacaoProfissionais = canView('importacao_profissionais')
   const canViewImportacaoVagas = canView('importacao_vagas')
+  const canViewEditalOcupacao = canView('editais_ocupacao_funcoes')
+  const canViewInscricaoOcupacao = canView('inscricao_ocupacao_funcoes')
 
   const canViewUsuarios = canView('usuarios')
   const canViewContasEmail = canView('contas_email')
@@ -208,7 +213,9 @@ export default function Layout() {
     canViewMigracaoVagas ||
     canViewManifestacaoInteresse ||
     canViewImportacaoProfissionais ||
-    canViewImportacaoVagas
+    canViewImportacaoVagas ||
+    canViewEditalOcupacao ||
+    canViewInscricaoOcupacao
 
   // Conteúdo unificado da barra lateral (Sidebar)
   const renderSidebarContent = (isMobile = false) => {
@@ -1383,6 +1390,40 @@ export default function Layout() {
                               <span>Importação de Profissionais</span>
                             </NavLink>
                           )}
+                          {canViewEditalOcupacao && (
+                            <NavLink
+                              to="/processamento/editais-ocupacao-funcoes"
+                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isEditalOcupacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <CalendarClock
+                                className={`w-4 h-4 shrink-0 ${isEditalOcupacaoActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Editais de Ocupação de Funções</span>
+                            </NavLink>
+                          )}
+                          {canViewInscricaoOcupacao && (
+                            <NavLink
+                              to="/processamento/inscricao-ocupacao-funcoes"
+                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isInscricaoOcupacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <PenLine
+                                className={`w-4 h-4 shrink-0 ${isInscricaoOcupacaoActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span className="truncate">
+                                Inscrição e Manifestação de Interesse na Ocupação de Funções
+                              </span>
+                            </NavLink>
+                          )}
                           {canViewImportacaoVagas && (
                             <NavLink
                               to="/processamento/importacao-vagas"
@@ -1502,6 +1543,42 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isImportacaoProfissionaisActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Importação de Profissionais</span>
+                            </NavLink>
+                          )}
+                          {canViewEditalOcupacao && (
+                            <NavLink
+                              to="/processamento/editais-ocupacao-funcoes"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Editais de Ocupação de Funções"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isEditalOcupacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <CalendarClock
+                                className={`w-3.5 h-3.5 shrink-0 ${isEditalOcupacaoActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Editais de Ocupação de Funções</span>
+                            </NavLink>
+                          )}
+                          {canViewInscricaoOcupacao && (
+                            <NavLink
+                              to="/processamento/inscricao-ocupacao-funcoes"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Inscrição e Manifestação de Interesse na Ocupação de Funções"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isInscricaoOcupacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <PenLine
+                                className={`w-3.5 h-3.5 shrink-0 ${isInscricaoOcupacaoActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">
+                                Inscrição e Manifestação de Interesse na Ocupação de Funções
+                              </span>
                             </NavLink>
                           )}
                           {canViewImportacaoVagas && (
@@ -1804,11 +1881,15 @@ export default function Layout() {
                         ? 'Migração de Vagas'
                         : isManifestacaoInteresseActive
                           ? 'Manifestação de Interesse na Movimentação'
-                          : isImportacaoProfissionaisActive
-                            ? 'Importação de Profissionais'
-                            : isImportacaoVagasActive
-                              ? 'Importação de Vagas'
-                              : ''}
+                          : isEditalOcupacaoActive
+                            ? 'Editais de Ocupação de Funções'
+                            : isInscricaoOcupacaoActive
+                              ? 'Inscrição e Manifestação de Interesse na Ocupação de Funções'
+                              : isImportacaoProfissionaisActive
+                                ? 'Importação de Profissionais'
+                                : isImportacaoVagasActive
+                                  ? 'Importação de Vagas'
+                                  : ''}
                   </span>
                 </>
               )}

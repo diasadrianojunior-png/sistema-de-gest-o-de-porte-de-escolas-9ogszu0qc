@@ -399,6 +399,22 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
       ordem: 13,
     },
     {
+      menu_key: 'editais_ocupacao_funcoes',
+      menu_label: 'Editais de Ocupação de Funções',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 13,
+    },
+    {
+      menu_key: 'inscricao_ocupacao_funcoes',
+      menu_label: 'Inscrição e Manifestação de Interesse na Ocupação de Funções',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 13,
+    },
+    {
       menu_key: 'usuarios',
       menu_label: 'Usuários',
       pode_ver: false,
@@ -457,7 +473,10 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
 export const getPermissoesPadraoProfissionalCandidato = (): PermissaoItemForm[] => {
   return getPermissoesPadraoOperador().map((p) => ({
     ...p,
-    pode_ver: p.menu_key === 'inscricao_movimentacao' || p.menu_key === 'manifestacao_interesse',
+    pode_ver:
+      p.menu_key === 'inscricao_movimentacao' ||
+      p.menu_key === 'manifestacao_interesse' ||
+      p.menu_key === 'inscricao_ocupacao_funcoes',
     pode_editar: false,
   }))
 }

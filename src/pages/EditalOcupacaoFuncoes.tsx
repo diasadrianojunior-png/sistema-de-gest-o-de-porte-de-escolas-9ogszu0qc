@@ -1,0 +1,352 @@
+/**
+ * Página do módulo "Editais de Ocupação de Funções" (administração).
+ * Modelo de src/pages/EditaisMovimentacao.tsx: cadastro com número automático
+ * (EDT-0001 via trigger), datas, situação derivada e vínculo edital ↔ função.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAuth } from '@/hooks/use-auth'
+import { useToast } from '@/hooks/use-toast'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  deleteEditalOcupacao,
+  derivarSituacaoEditalOcupacao,
+  getEditaisOcupacaoFuncoes,
+  salvarEditalOcupacao,
+  type EditalOcupacaoCarregado,
+} from '@/services/editais-ocupacao-funcoes'
+import { getCargos, getFuncoes } from '@/services/apoio'
+import type { Funcao } from '@/types/gestao-escolar'
+
+const ROTULO_SITUACAO = {
+  AGENDADO: { texto: 'Agendado', classe: 'bg-blue-100 text-blue-800' },
+  ABERTO: { texto: 'Inscrições Abertas', classe: 'bg-green-100 text-green-800' },
+  ENCERRADO: { texto: 'Encerrado', classe: 'bg-gray-100 text-gray-800' },
+} as const
+
+interface FormEdital {
+  id?: string
+  titulo: string
+  data_inicio_inscricao: string
+  data_termino_inscricao: string
+  funcao_ids: string[]
+}
+
+const FORM_VAZIO: FormEdital = {
+  titulo: '',
+  data_inicio_inscricao: '',
+  data_termino_inscricao: '',
+  funcao_ids: [],
+}
+
+export const EditalOcupacaoFuncoesPage = () => {
+  const { toast } = useToast()
+  const { podeEditarModulo, carregandoPermissoes } = useAuth()
+  const podeEditar = podeEditarModulo('editais_ocupacao_funcoes')
+
+  const [editais, setEditais] = useState<EditalOcupacaoCarregado[]>([])
+  const [funcoes, setFuncoes] = useState<Funcao[]>([])
+  const [carregando, setCarregando] = useState(true)
+  const [salvando, setSalvando] = useState(false)
+  const [form, setForm] = useState<FormEdital>(FORM_VAZIO)
+  const [dialogAberto, setDialogAberto] = useState(false)
+  const [excluirAlvo, setExcluirAlvo] = useState<EditalOcupacaoCarregado | null>(null)
+
+  const carregar = useCallback(async () => {
+    setCarregando(true)
+    try {
+      const [lista, cargos] = await Promise.all([getEditaisOcupacaoFuncoes(), getCargos()])
+      setEditais(lista)
+      const todasFuncoes: Funcao[] = []
+      for (const cargo of cargos) {
+        const fs = await getFuncoes(cargo.id)
+        todasFuncoes.push(...fs)
+      }
+      setFuncoes(todasFuncoes)
+    } catch (e) {
+      toast({
+        title: 'Erro ao carregar',
+        description: e instanceof Error ? e.message : String(e),
+        variant: 'destructive',
+      })
+    } finally {
+      setCarregando(false)
+    }
+  }, [toast])
+
+  useEffect(() => {
+    void carregar()
+  }, [carregar])
+
+  const abrirNovo = () => {
+    setForm(FORM_VAZIO)
+    setDialogAberto(true)
+  }
+  const abrirEdicao = (e: EditalOcupacaoCarregado) => {
+    setForm({
+      id: e.id,
+      titulo: e.titulo,
+      data_inicio_inscricao: e.data_inicio_inscricao.slice(0, 10),
+      data_termino_inscricao: e.data_termino_inscricao.slice(0, 10),
+      funcao_ids: e.funcoes.map((f) => f.id),
+    })
+    setDialogAberto(true)
+  }
+
+  const toggleFuncao = (id: string) => {
+    setForm((f) => ({
+      ...f,
+      funcao_ids: f.funcao_ids.includes(id)
+        ? f.funcao_ids.filter((x) => x !== id)
+        : [...f.funcao_ids, id],
+    }))
+  }
+
+  const salvar = async () => {
+    setSalvando(true)
+    try {
+      await salvarEditalOcupacao({
+        id: form.id,
+        titulo: form.titulo,
+        data_inicio_inscricao: form.data_inicio_inscricao,
+        data_termino_inscricao: form.data_termino_inscricao,
+        funcao_ids: form.funcao_ids,
+      })
+      toast({
+        title: form.id ? 'Edital atualizado' : 'Edital criado',
+        description: 'Os vínculos com funções foram gravados.',
+      })
+      setDialogAberto(false)
+      await carregar()
+    } catch (e) {
+      toast({
+        title: 'Erro ao salvar',
+        description: e instanceof Error ? e.message : String(e),
+        variant: 'destructive',
+      })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const excluir = async () => {
+    if (!excluirAlvo) return
+    try {
+      await deleteEditalOcupacao(excluirAlvo)
+      toast({ title: 'Edital excluído' })
+      setExcluirAlvo(null)
+      await carregar()
+    } catch (e) {
+      toast({
+        title: 'Erro ao excluir',
+        description: e instanceof Error ? e.message : String(e),
+        variant: 'destructive',
+      })
+    }
+  }
+
+  const funcoesPorId = useMemo(() => new Map(funcoes.map((f) => [f.id, f])), [funcoes])
+
+  return (
+    <div className="space-y-6 p-4 md:p-6">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Editais de Ocupação de Funções</h1>
+          <p className="text-sm text-muted-foreground">
+            Cadastro de editais de inscrição para ocupação de função, com funções vinculadas.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <BotaoAjudaModulo menuKey="editais_ocupacao_funcoes" />
+          {podeEditar && !carregandoPermissoes && <Button onClick={abrirNovo}>Novo Edital</Button>}
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Editais cadastrados</CardTitle>
+          <CardDescription>
+            Número automático (EDT-0001), datas de inscrição e funções vinculadas.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {carregando ? (
+            <p className="text-sm text-muted-foreground">Carregando…</p>
+          ) : editais.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum edital cadastrado.</p>
+          ) : (
+            <div className="space-y-3">
+              {editais.map((e) => {
+                const situacao = derivarSituacaoEditalOcupacao(
+                  e.data_inicio_inscricao.slice(0, 10),
+                  e.data_termino_inscricao.slice(0, 10),
+                )
+                const s = ROTULO_SITUACAO[situacao]
+                return (
+                  <div key={e.id} className="rounded-md border p-3">
+                    <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-sm font-semibold">{e.identificador}</span>
+                          <Badge className={s.classe}>{s.texto}</Badge>
+                        </div>
+                        <p className="font-medium">{e.titulo}</p>
+                        <p className="text-sm text-muted-foreground">
+                          Inscrições:{' '}
+                          {e.data_inicio_inscricao.slice(0, 10).split('-').reverse().join('/')} a{' '}
+                          {e.data_termino_inscricao.slice(0, 10).split('-').reverse().join('/')}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          Funções vinculadas:{' '}
+                          {e.funcoes.length === 0
+                            ? 'nenhuma'
+                            : e.funcoes.map((f) => f.nome).join(', ')}
+                        </p>
+                      </div>
+                      {podeEditar && !carregandoPermissoes && (
+                        <div className="flex gap-2">
+                          <Button variant="outline" size="sm" onClick={() => abrirEdicao(e)}>
+                            Editar
+                          </Button>
+                          <Button variant="destructive" size="sm" onClick={() => setExcluirAlvo(e)}>
+                            Excluir
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={dialogAberto} onOpenChange={setDialogAberto}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {form.id ? 'Editar Edital' : 'Novo Edital de Ocupação de Funções'}
+            </DialogTitle>
+            <DialogDescription>
+              {form.id
+                ? 'Alterações gravadas com auditoria.'
+                : 'O número do edital (EDT-0001) é gerado automaticamente.'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="titulo-edital-ocupacao">Título do edital *</Label>
+              <Input
+                id="titulo-edital-ocupacao"
+                value={form.titulo}
+                onChange={(ev) => setForm((f) => ({ ...f, titulo: ev.target.value }))}
+                autoComplete="off"
+              />
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="inicio-inscricao-ocupacao">Início das inscrições *</Label>
+                <Input
+                  id="inicio-inscricao-ocupacao"
+                  type="date"
+                  value={form.data_inicio_inscricao}
+                  onChange={(ev) =>
+                    setForm((f) => ({ ...f, data_inicio_inscricao: ev.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="termino-inscricao-ocupacao">Término das inscrições *</Label>
+                <Input
+                  id="termino-inscricao-ocupacao"
+                  type="date"
+                  value={form.data_termino_inscricao}
+                  onChange={(ev) =>
+                    setForm((f) => ({ ...f, data_termino_inscricao: ev.target.value }))
+                  }
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Funções vinculadas ao edital *</Label>
+              <p className="text-xs text-muted-foreground">
+                Marque as funções do catálogo que poderão ser escolhidas na inscrição.
+              </p>
+              <div className="max-h-60 space-y-2 overflow-y-auto rounded-md border p-3">
+                {funcoes.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Nenhuma função cadastrada.</p>
+                ) : (
+                  funcoes.map((f) => (
+                    <label
+                      key={f.id}
+                      htmlFor={`fn-ocup-${f.id}`}
+                      className="flex items-center gap-2 text-sm"
+                    >
+                      <Checkbox
+                        id={`fn-ocup-${f.id}`}
+                        checked={form.funcao_ids.includes(f.id)}
+                        onCheckedChange={() => toggleFuncao(f.id)}
+                      />
+                      <span>{f.nome}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+              {form.funcao_ids.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {form.funcao_ids.length} função(ões) selecionada(s):{' '}
+                  {form.funcao_ids.map((id) => funcoesPorId.get(id)?.nome ?? '?').join(', ')}
+                </p>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogAberto(false)} disabled={salvando}>
+              Cancelar
+            </Button>
+            <Button onClick={salvar} disabled={salvando}>
+              {salvando ? 'Gravando…' : 'Gravar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!excluirAlvo} onOpenChange={(o) => !o && setExcluirAlvo(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Excluir edital</DialogTitle>
+            <DialogDescription>
+              Excluir o edital {excluirAlvo?.identificador} — {excluirAlvo?.titulo}? Esta ação não
+              pode ser desfeita.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExcluirAlvo(null)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={excluir}>
+              Excluir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+export default EditalOcupacaoFuncoesPage

@@ -371,6 +371,8 @@ export type SistemaMenuKey =
   | 'manifestacao_interesse'
   | 'importacao_profissionais'
   | 'importacao_vagas'
+  | 'editais_ocupacao_funcoes'
+  | 'inscricao_ocupacao_funcoes'
   | 'central_ajuda'
 
 export interface NivelPorte {
