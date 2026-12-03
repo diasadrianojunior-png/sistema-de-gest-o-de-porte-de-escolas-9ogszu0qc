@@ -358,6 +358,9 @@ export default function Auditoria() {
                   <SelectItem value="Manifestação de Interesse">
                     Manifestação de Interesse
                   </SelectItem>
+                  <SelectItem value="Importação de Profissionais">
+                    Importação de Profissionais
+                  </SelectItem>
                   <SelectItem value="Usuários">Usuários</SelectItem>
                   <SelectItem value="Contas de E-mail">Contas de E-mail</SelectItem>
                   <SelectItem value="Permissões">Permissões de Acesso</SelectItem>

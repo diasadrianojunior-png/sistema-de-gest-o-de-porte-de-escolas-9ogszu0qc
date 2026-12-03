@@ -905,6 +905,50 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'importacao_profissionais',
+    titulo: 'Importação de Profissionais',
+    categoria: 'Processamento',
+    path: '/processamento/importacao-profissionais',
+    resumo:
+      'Importação do arquivo XLSX de Profissionais da CAME: leitura e normalização da planilha, PRÉ-VISUALIZAÇÃO obrigatória com contagens antes de gravar, gravação server-side que ATUALIZA profissionais existentes por e-mail sem duplicar, atribuição de até 3 especialidades (pós-graduação) como formações, lista de exceções para revisão e REVERSÃO completa do lote importado.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Cadastrar/atualizar profissionais em lote a partir do arquivo oficial da CAME (aba Profissionais), sem digitação manual.',
+          'Profissionais já existentes são ATUALIZADOS pelo e-mail — o vínculo nunca é duplicado e o código SAMA original é preservado.',
+          'Novos profissionais recebem código SAMA temporário (IMP-XXXX) como marcador reversível do lote de importação.',
+        ],
+      },
+      {
+        titulo: 'Como usar',
+        itens: [
+          'Selecione o arquivo XLSX exportado da CAME (aba de Profissionais).',
+          'O sistema lê e normaliza a planilha e apresenta a PRÉ-VISUALIZAÇÃO OBRIGATÓRIA: total de linhas válidas, profissionais a importar/atualizar, com especialidade atribuída, fora da educação e em exceção.',
+          'Revise as contagens e a lista de exceções ANTES de gravar — nada é gravado no banco enquanto a pré-visualização não for confirmada.',
+          'Clique em "Confirmar Importação" para gravar: a gravação é feita NO SERVIDOR (RPC importar_profissionais_lote), com registro de auditoria e identificador do lote (IMP-XXXX).',
+          'Após gravar, use "Reverter Importação" para desfazer o lote: profissionais criados pela importação são excluídos e os atualizados voltam ao estado anterior.',
+        ],
+      },
+      {
+        titulo: 'Especialidades (pós-graduação)',
+        itens: [
+          'As colunas ESPECIALIDADE_1/2/3 da planilha são convertidas em FORMAÇÕES de pós-graduação do profissional, até 3 por profissional.',
+          'A especialidade só é atribuída quando reconhecida; títulos fora da área de educação ficam classificados como "fora da educação" e entram na lista de exceções.',
+          'Células inválidas ou ilegíveis não bloqueiam a importação: a linha é importada sem a especialidade e a célula vai para a lista de exceções.',
+        ],
+      },
+      {
+        titulo: 'Exceções e auditoria',
+        itens: [
+          'A lista de exceções (tabela importacoes_profissionais_excecoes) fica navegável na própria tela para revisão, com linha, profissional e motivo.',
+          'A gravação e a reversão do lote são registradas na Auditoria, com contagens e quem/quando.',
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Processamento do Menu Principal.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'usuarios',
     titulo: 'Usuários',
     categoria: 'Administração do Sistema',

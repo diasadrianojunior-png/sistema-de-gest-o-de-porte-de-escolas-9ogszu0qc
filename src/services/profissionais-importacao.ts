@@ -68,6 +68,7 @@ export interface FormacaoPrevia {
 }
 
 export interface LinhaPreviaImportacao extends LinhaProfissionalXlsx {
+  _chave: string
   acao: 'CRIAR' | 'ATUALIZAR' | 'IGNORAR'
   formacoes: FormacaoPrevia[]
   temEspecialidadeAtribuida: boolean

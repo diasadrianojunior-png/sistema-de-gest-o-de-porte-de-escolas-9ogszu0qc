@@ -31,6 +31,7 @@ import EditaisMovimentacao from './pages/EditaisMovimentacao'
 import InscricaoMovimentacao from './pages/InscricaoMovimentacao'
 import MigracaoVagas from './pages/MigracaoVagas'
 import ManifestacaoInteresse from './pages/ManifestacaoInteresse'
+import ImportacaoProfissionais from './pages/ImportacaoProfissionais'
 import { RouteGuard } from './components/RouteGuard'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import NotFound from './pages/NotFound'
@@ -137,6 +138,14 @@ const App = () => (
                 element={
                   <RouteGuard menuKey="manifestacao_interesse">
                     <ManifestacaoInteresse />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/processamento/importacao-profissionais"
+                element={
+                  <RouteGuard menuKey="importacao_profissionais">
+                    <ImportacaoProfissionais />
                   </RouteGuard>
                 }
               />

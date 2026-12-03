@@ -34,6 +34,7 @@ import {
   ClipboardCheck,
   ArrowRightLeft,
   HandHeart,
+  FileSpreadsheet,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -145,6 +146,8 @@ export default function Layout() {
   const isMigracaoVagasActive = location.pathname === '/processamento/migracao-vagas'
   const isManifestacaoInteresseActive =
     location.pathname === '/processamento/manifestacao-interesse'
+  const isImportacaoProfissionaisActive =
+    location.pathname === '/processamento/importacao-profissionais'
   const isProcessamentoActive = location.pathname.startsWith('/processamento')
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
 
@@ -168,6 +171,7 @@ export default function Layout() {
   const canViewInscricaoMovimentacao = canView('inscricao_movimentacao')
   const canViewMigracaoVagas = canView('migracao_vagas')
   const canViewManifestacaoInteresse = canView('manifestacao_interesse')
+  const canViewImportacaoProfissionais = canView('importacao_profissionais')
 
   const canViewUsuarios = canView('usuarios')
   const canViewContasEmail = canView('contas_email')
@@ -197,7 +201,10 @@ export default function Layout() {
     canViewLimpezaBanco ||
     canViewVinculo
   const showProcessamento =
-    canViewInscricaoMovimentacao || canViewMigracaoVagas || canViewManifestacaoInteresse
+    canViewInscricaoMovimentacao ||
+    canViewMigracaoVagas ||
+    canViewManifestacaoInteresse ||
+    canViewImportacaoProfissionais
 
   // Conteúdo unificado da barra lateral (Sidebar)
   const renderSidebarContent = (isMobile = false) => {
@@ -1356,6 +1363,22 @@ export default function Layout() {
                               <span>Manifestação de Interesse</span>
                             </NavLink>
                           )}
+                          {canViewImportacaoProfissionais && (
+                            <NavLink
+                              to="/processamento/importacao-profissionais"
+                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isImportacaoProfissionaisActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <FileSpreadsheet
+                                className={`w-4 h-4 shrink-0 ${isImportacaoProfissionaisActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Importação de Profissionais</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -1440,6 +1463,23 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isManifestacaoInteresseActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Manifestação de Interesse</span>
+                            </NavLink>
+                          )}
+                          {canViewImportacaoProfissionais && (
+                            <NavLink
+                              to="/processamento/importacao-profissionais"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Importação de Profissionais"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isImportacaoProfissionaisActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <FileSpreadsheet
+                                className={`w-3.5 h-3.5 shrink-0 ${isImportacaoProfissionaisActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Importação de Profissionais</span>
                             </NavLink>
                           )}
                         </div>
@@ -1725,7 +1765,9 @@ export default function Layout() {
                         ? 'Migração de Vagas'
                         : isManifestacaoInteresseActive
                           ? 'Manifestação de Interesse'
-                          : ''}
+                          : isImportacaoProfissionaisActive
+                            ? 'Importação de Profissionais'
+                            : ''}
                   </span>
                 </>
               )}

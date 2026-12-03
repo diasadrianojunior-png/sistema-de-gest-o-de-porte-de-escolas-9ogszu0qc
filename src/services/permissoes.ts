@@ -168,6 +168,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Processamento',
   },
   {
+    key: 'importacao_profissionais',
+    label: 'Importação de Profissionais',
+    path: '/processamento/importacao-profissionais',
+    suporta_edicao: true,
+    ordem: 13,
+    categoria: 'Processamento',
+  },
+  {
     key: 'usuarios',
     label: 'Usuários',
     path: '/administracao/usuarios',
@@ -361,6 +369,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     {
       menu_key: 'manifestacao_interesse',
       menu_label: 'Manifestação de Interesse',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 13,
+    },
+    {
+      menu_key: 'importacao_profissionais',
+      menu_label: 'Importação de Profissionais',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,
