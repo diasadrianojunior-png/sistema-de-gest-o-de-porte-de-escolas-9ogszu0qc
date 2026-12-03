@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import BotaoAjudaModulo from '@/components/BotaoAjudaModulo'
+import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
 import { Label } from '@/components/ui/label'
 import {
   AlertTriangle,
@@ -40,7 +40,7 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
 import { registrarAuditoria } from '@/services/auditoria'
-import PaginacaoTabela, { ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
+import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
 import {
   PreviaImportacaoVagas,
   ResultadoGravacaoVagas,
@@ -69,7 +69,6 @@ const ImportacaoVagas = () => {
   const [loteReverter, setLoteReverter] = useState<LoteImportacaoVagas | null>(null)
   const [revertendo, setRevertendo] = useState(false)
   const [pagina, setPagina] = useState(1)
-  const [itensPorPagina, setItensPorPagina] = useState(ITENS_POR_PAGINA_PADRAO)
 
   const carregarLotes = useCallback(async () => {
     try {
@@ -87,7 +86,7 @@ const ImportacaoVagas = () => {
 
   const usuarioAtual = useMemo(
     () => ({
-      nome: user?.nome || user?.email || 'Sistema',
+      nome: user?.email || 'Sistema',
       email: user?.email || 'sistema@local',
     }),
     [user],
@@ -100,9 +99,9 @@ const ImportacaoVagas = () => {
 
   const linhasPaginadas = useMemo(() => {
     if (!previa) return []
-    const inicio = (pagina - 1) * itensPorPagina
-    return previa.linhas.slice(inicio, inicio + itensPorPagina)
-  }, [previa, pagina, itensPorPagina])
+    const inicio = (pagina - 1) * ITENS_POR_PAGINA_PADRAO
+    return previa.linhas.slice(inicio, inicio + ITENS_POR_PAGINA_PADRAO)
+  }, [previa, pagina])
 
   const selecionarArquivo = (f: File | null) => {
     if (!f) return
@@ -158,7 +157,7 @@ const ImportacaoVagas = () => {
       await registrarAuditoria({
         entidade: 'Importação de Vagas',
         acao: 'Gravação',
-        descricao: `Confirmação da importação do arquivo "${r.resultado.arquivoNome ?? previa.arquivoNome}" (lote ${r.resultado.lote_id}).`,
+        descricao: `Confirmação da importação do arquivo "${previa.arquivoNome}" (lote ${r.resultado.lote_id}).`,
         detalhes: { ...r.resultado },
       })
       toast({
@@ -371,11 +370,10 @@ const ImportacaoVagas = () => {
                 </Table>
               </div>
               <PaginacaoTabela
-                pagina={pagina}
-                setPagina={setPagina}
-                itensPorPagina={itensPorPagina}
-                setItensPorPagina={setItensPorPagina}
-                totalItens={previa.linhas.length}
+                paginaAtual={pagina}
+                onMudarPagina={setPagina}
+                totalRegistros={previa.linhas.length}
+                rotuloItens="linhas"
               />
             </CardContent>
           </Card>

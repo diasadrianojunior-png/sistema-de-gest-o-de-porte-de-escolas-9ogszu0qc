@@ -542,7 +542,7 @@ export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImport
   const workbook = XLSX.read(buffer, { type: 'array' })
   const primeira = workbook.SheetNames[0]
   const sheet = workbook.Sheets[primeira]
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' })
+  const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' }) as Record<string, unknown>[]
 
   const [cargos, funcoes, unidades] = await Promise.all([
     getCargos(),
@@ -550,9 +550,7 @@ export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImport
     getUnidadesEscolares(),
   ])
 
-  const nomesUnidades = new Set(
-    unidades.filter((u) => u.ativo !== false).map((u) => normalizarChave(u.nome)),
-  )
+  const nomesUnidades = new Set(unidades.map((u) => normalizarChave(u.nome)))
 
   const linhas: LinhaPreviaVagas[] = []
   let comFuncao = 0
@@ -605,7 +603,9 @@ export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImport
       escola,
       vinculo,
       cargaHoraria,
-      cargoResolvido: c.cargo ? rotuloCargo(c.cargo) : '',
+      cargoResolvido: c.cargo
+        ? rotuloCargo({ codigo: c.cargo.codigo ?? '', nome: c.cargo.nome })
+        : '',
       cargoId: c.cargo?.id ?? null,
       funcaoResolvida: f.funcao ? `${f.funcao.codigo} — ${f.funcao.nome}` : '',
       funcaoId: f.funcao?.id ?? null,
