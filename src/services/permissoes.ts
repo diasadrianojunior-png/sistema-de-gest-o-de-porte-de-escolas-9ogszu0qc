@@ -184,6 +184,22 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Processamento',
   },
   {
+    key: 'editais_ocupacao_funcoes',
+    label: 'Editais de Ocupação de Funções',
+    path: '/processamento/editais-ocupacao-funcoes',
+    suporta_edicao: true,
+    ordem: 13,
+    categoria: 'Processamento',
+  },
+  {
+    key: 'inscricao_ocupacao_funcoes',
+    label: 'Inscrição e Manifestação de Interesse na Ocupação de Funções',
+    path: '/processamento/inscricao-ocupacao-funcoes',
+    suporta_edicao: true,
+    ordem: 13,
+    categoria: 'Processamento',
+  },
+  {
     key: 'usuarios',
     label: 'Usuários',
     path: '/administracao/usuarios',
@@ -467,16 +483,21 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
 
 /**
  * Gera conjunto padrão de permissões para o perfil "Profissional Candidato":
- * acesso SOMENTE ao módulo Inscrição para Processo de Movimentação
- * (pode_ver=true), com todos os demais menus bloqueados.
+ * acesso SOMENTE aos módulos de inscrição (Inscrição para Processo de
+ * Movimentação, Manifestação de Interesse na Movimentação e Inscrição e
+ * Manifestação de Interesse na Ocupação de Funções) com pode_ver=true,
+ * com todos os demais menus bloqueados.
  */
+const MENUS_PROFISSIONAL_CANDIDATO: SistemaMenuKey[] = [
+  'inscricao_movimentacao',
+  'manifestacao_interesse',
+  'inscricao_ocupacao_funcoes',
+]
+
 export const getPermissoesPadraoProfissionalCandidato = (): PermissaoItemForm[] => {
   return getPermissoesPadraoOperador().map((p) => ({
     ...p,
-    pode_ver:
-      p.menu_key === 'inscricao_movimentacao' ||
-      p.menu_key === 'manifestacao_interesse' ||
-      p.menu_key === 'inscricao_ocupacao_funcoes',
+    pode_ver: MENUS_PROFISSIONAL_CANDIDATO.includes(p.menu_key),
     pode_editar: false,
   }))
 }

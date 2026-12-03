@@ -5,8 +5,7 @@
  */
 
 import { supabase } from '@/lib/supabase/client'
-import { registrarAuditoria } from '@/services/auditoria'
-import { getUsuarioAtualParaAuditoria } from '@/services/auditoria'
+import { getUsuarioAtualParaAuditoria, registrarAuditoria } from '@/services/auditoria'
 import type {
   EditalOcupacaoFuncao,
   SalvarEditalOcupacaoInput,
