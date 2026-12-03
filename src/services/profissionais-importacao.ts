@@ -7,10 +7,12 @@
  * dependência nova via npm).
  *
  * Pré-visualização obrigatória antes de gravar; a gravação é 100% server-side
- * via edge function `importar-profissionais` (service role + auditoria).
+ * via RPC SECURITY DEFINER `importar_profissionais_lote`, chamada com o
+ * cliente autenticado do Supabase (auditoria e lote reversível no banco).
  */
 
 import { supabase } from '@/lib/supabase/client'
+import { getUsuarioAtualParaAuditoria } from '@/services/auditoria'
 import {
   processarCelulaTitulo,
   ClassificacaoTitulo,
@@ -147,7 +149,7 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     wb.SheetNames.find((n: string) => n.toLowerCase().includes('profissionais')) ?? wb.SheetNames[0]
   if (!nomeAba) throw new Error('O arquivo não possui aba de profissionais.')
   const sheet = wb.Sheets[nomeAba]
-  const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: null })
+  const json: Array<Record<string, unknown>> = XLSX.utils.sheet_to_json(sheet, { defval: null })
 
   const linhasAgrupadas = new Map<string, LinhaProfissionalXlsx & { _chave: string }>()
 
@@ -206,6 +208,7 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
       }
     } else {
       linhasAgrupadas.set(chave, {
+        _chave: chave,
         linha: i + 2, // +2: cabeçalho + 1-based
         nome,
         email,
@@ -263,8 +266,9 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     const temFormacao = formacoes.length > 0
     let acao: 'CRIAR' | 'ATUALIZAR' | 'IGNORAR' = 'IGNORAR'
     if (temFormacao || temEspecialidade) {
-      acao = 'ATUALIZAR' // prévia: decidido em runtime pela edge (existência por e-mail)
+      acao = 'ATUALIZAR' // prévia: decidido em runtime pela RPC (existência por e-mail)
       atualizados++
+      importados++
     } else {
       ignorados++
     }
@@ -276,7 +280,6 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
       temExcecao,
     })
     if (temEspecialidade) comEspecialidadeAtribuida++
-    if (acao === 'CRIAR' || acao === 'ATUALIZAR') importados++
   }
 
   return {
@@ -292,9 +295,10 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
   }
 }
 
-/** Chama a edge function importar-profissionais (gravação server-side). */
+/** Chama a RPC SECURITY DEFINER (gravação server-side, lote reversível). */
 export async function gravarImportacaoProfissionais(
   linhas: LinhaPreviaImportacao[],
+  arquivoNome: string,
 ): Promise<ResultadoImportacao> {
   const payload = linhas.map((l) => ({
     nome: l.nome,
@@ -318,13 +322,84 @@ export async function gravarImportacaoProfissionais(
       .map((f) => ({ original: f.original, motivo: f.motivoExcecao ?? '' })),
   }))
 
-  const { data, error } = await (supabase as any).functions.invoke('importar-profissionais', {
-    body: { linhas: payload },
+  const usuario = await getUsuarioAtualParaAuditoria()
+  const { data, error } = await supabase.rpc('importar_profissionais_lote', {
+    p_arquivo_nome: arquivoNome,
+    p_linhas: JSON.stringify(payload),
+    p_usuario_nome: usuario.nome,
+    p_usuario_email: usuario.email,
   })
   if (error) {
-    throw new Error(error.message || 'Falha ao chamar o serviço de importação.')
+    throw new Error(error.message || 'Falha ao gravar a importação de profissionais.')
   }
-  return (data ?? {}) as ResultadoImportacao
+  return (data ?? {}) as unknown as ResultadoImportacao
+}
+
+/** Reverte um lote inteiro de importação (RPC SECURITY DEFINER). */
+export async function reverterImportacaoProfissionais(loteId: string): Promise<{
+  formacoes_removidas: number
+  especialidades_removidas: number
+  profissionais_removidos: number
+}> {
+  const usuario = await getUsuarioAtualParaAuditoria()
+  const { data, error } = await supabase.rpc('reverter_importacao_profissionais', {
+    p_lote_id: loteId,
+    p_usuario_nome: usuario.nome,
+    p_usuario_email: usuario.email,
+  })
+  if (error) {
+    throw new Error(error.message || 'Falha ao reverter a importação.')
+  }
+  return (data ?? {
+    formacoes_removidas: 0,
+    especialidades_removidas: 0,
+    profissionais_removidos: 0,
+  }) as {
+    formacoes_removidas: number
+    especialidades_removidas: number
+    profissionais_removidos: number
+  }
+}
+
+/** Lista os lotes de importação (para reverter/relançar). */
+export async function carregarLotesImportacao(): Promise<
+  Array<{
+    id: string
+    codigo: string | null
+    arquivo_nome: string
+    total_linhas: number
+    profissionais_novos: number
+    profissionais_atualizados: number
+    formacoes_criadas: number
+    formacoes_atualizadas: number
+    especialidades_atribuidas: number
+    excecoes: number
+    status: string
+    usuario_nome: string | null
+    created_at: string
+  }>
+> {
+  const { data, error } = await supabase
+    .from('importacoes_profissionais_lote')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(50)
+  if (error) throw error
+  return (data ?? []) as Array<{
+    id: string
+    codigo: string | null
+    arquivo_nome: string
+    total_linhas: number
+    profissionais_novos: number
+    profissionais_atualizados: number
+    formacoes_criadas: number
+    formacoes_atualizadas: number
+    especialidades_atribuidas: number
+    excecoes: number
+    status: string
+    usuario_nome: string | null
+    created_at: string
+  }>
 }
 
 /** Carrega as exceções da última importação (lista navegável/corrigível). */
