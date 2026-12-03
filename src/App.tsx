@@ -32,6 +32,7 @@ import InscricaoMovimentacao from './pages/InscricaoMovimentacao'
 import MigracaoVagas from './pages/MigracaoVagas'
 import ManifestacaoInteresse from './pages/ManifestacaoInteresse'
 import ImportacaoProfissionais from './pages/ImportacaoProfissionais'
+import ImportacaoVagas from './pages/ImportacaoVagas'
 import { RouteGuard } from './components/RouteGuard'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import NotFound from './pages/NotFound'
@@ -146,6 +147,14 @@ const App = () => (
                 element={
                   <RouteGuard menuKey="importacao_profissionais">
                     <ImportacaoProfissionais />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/processamento/importacao-vagas"
+                element={
+                  <RouteGuard menuKey="importacao_vagas">
+                    <ImportacaoVagas />
                   </RouteGuard>
                 }
               />

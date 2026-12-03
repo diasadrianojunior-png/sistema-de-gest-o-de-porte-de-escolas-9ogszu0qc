@@ -35,6 +35,7 @@ import {
   ArrowRightLeft,
   HandHeart,
   FileSpreadsheet,
+  Table2,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -148,6 +149,7 @@ export default function Layout() {
     location.pathname === '/processamento/manifestacao-interesse'
   const isImportacaoProfissionaisActive =
     location.pathname === '/processamento/importacao-profissionais'
+  const isImportacaoVagasActive = location.pathname === '/processamento/importacao-vagas'
   const isProcessamentoActive = location.pathname.startsWith('/processamento')
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
 
@@ -172,6 +174,7 @@ export default function Layout() {
   const canViewMigracaoVagas = canView('migracao_vagas')
   const canViewManifestacaoInteresse = canView('manifestacao_interesse')
   const canViewImportacaoProfissionais = canView('importacao_profissionais')
+  const canViewImportacaoVagas = canView('importacao_vagas')
 
   const canViewUsuarios = canView('usuarios')
   const canViewContasEmail = canView('contas_email')
@@ -204,7 +207,8 @@ export default function Layout() {
     canViewInscricaoMovimentacao ||
     canViewMigracaoVagas ||
     canViewManifestacaoInteresse ||
-    canViewImportacaoProfissionais
+    canViewImportacaoProfissionais ||
+    canViewImportacaoVagas
 
   // Conteúdo unificado da barra lateral (Sidebar)
   const renderSidebarContent = (isMobile = false) => {
@@ -1379,6 +1383,22 @@ export default function Layout() {
                               <span>Importação de Profissionais</span>
                             </NavLink>
                           )}
+                          {canViewImportacaoVagas && (
+                            <NavLink
+                              to="/processamento/importacao-vagas"
+                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isImportacaoVagasActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Table2
+                                className={`w-4 h-4 shrink-0 ${isImportacaoVagasActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Importação de Vagas</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -1480,6 +1500,23 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isImportacaoProfissionaisActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Importação de Profissionais</span>
+                            </NavLink>
+                          )}
+                          {canViewImportacaoVagas && (
+                            <NavLink
+                              to="/processamento/importacao-vagas"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Importação de Vagas"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isImportacaoVagasActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Table2
+                                className={`w-3.5 h-3.5 shrink-0 ${isImportacaoVagasActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Importação de Vagas</span>
                             </NavLink>
                           )}
                         </div>
@@ -1767,7 +1804,9 @@ export default function Layout() {
                           ? 'Manifestação de Interesse'
                           : isImportacaoProfissionaisActive
                             ? 'Importação de Profissionais'
-                            : ''}
+                            : isImportacaoVagasActive
+                              ? 'Importação de Vagas'
+                              : ''}
                   </span>
                 </>
               )}

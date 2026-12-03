@@ -949,6 +949,42 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'importacao_vagas',
+    titulo: 'Importação de Vagas',
+    categoria: 'Processamento',
+    path: '/processamento/importacao-vagas',
+    resumo:
+      'Importação do arquivo XLSX de Vagas da Câmbé: leitura da planilha (MATRICULA, NOME, GENERO, CARGO, FUNCAO, ESCOLA, VINCULO, CARGA HORARIA), classificação automática de cargo e função pelo catálogo do sistema, dedução de gênero pelo titular, PRÉ-VISUALIZAÇÃO OBRIGATÓRIA com contagens, lista de exceções destacada e gravação server-side via RPC com lote REVERSÍVEL.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Importar em lote os vínculos profissional ↔ vaga do ano letivo a partir do arquivo oficial XLSX da Câmbé, sem digitação manual.',
+          'A classificação segue regras fixas: cargo casa com o catálogo de cargos (com dedução de gênero pelo titular quando o cargo não tem sufixo); função casa com o catálogo de funções, é deixada vazia quando o valor é apenas TURMA/ANO (a turma vai para o campo próprio) ou gera EXCEÇÃO quando não tem correspondência.',
+          'Valores especiais: "Apoio" é cargo e não função (exceção); "6" e "maria" são exceções de cargo e função; "Psicóloga" e "Fonoaudióloga" são exceções de função (o cargo existe, a função não); "Cargo Comissionado" deixa o cargo vazio e decide pela FUNCAO; sufixos "- Readaptada/- Readaptado" apontam para a função PROF. READAPTADO.',
+        ],
+      },
+      {
+        titulo: 'Como usar',
+        itens: [
+          'Selecione o arquivo XLSX exportado da Câmbé.',
+          'O sistema lê a planilha e apresenta a PRÉ-VISUALIZAÇÃO OBRIGATÓRIA: total de linhas, com função atribuída, sem função (só turma) e em exceção, com a função resolvida exibida por linha.',
+          'Revise as contagens e o bloco de exceções ANTES de gravar — nada é gravado no banco enquanto a pré-visualização não for confirmada.',
+          'Clique em "Confirmar Importação" para gravar: a gravação é feita NO SERVIDOR (RPC da migração importacao_vagas), vínculo por e-mail do profissional, com lote identificado e auditado.',
+          'Após gravar, use "Reverter Importação" para desfazer o último lote gravado.',
+        ],
+      },
+      {
+        titulo: 'Exceções e auditoria',
+        itens: [
+          'As exceções ficam em bloco próprio na tela, com linha, valor problemático e motivo, e são gravadas em tabela própria do lote.',
+          'A gravação e a reversão do lote são registradas na Auditoria (entidade "Importação de Vagas"), com contagens e quem/quando.',
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Processamento do Menu Principal.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'usuarios',
     titulo: 'Usuários',
     categoria: 'Administração do Sistema',
