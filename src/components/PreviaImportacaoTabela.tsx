@@ -3,6 +3,10 @@ import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
 import type { LinhaPreviaImportacao } from '@/services/profissionais-importacao'
+import {
+  ROTULO_TIPO_CONFLITO_CPF,
+  type TipoConflitoCpf,
+} from '@/services/profissionais-cpf-duplicado'
 import { ROTULOS_CLASSIFICACAO } from '@/services/profissionais-importacao-parser'
 
 type FiltroCategoria = 'todos' | 'excecoes' | 'fora_educacao'
@@ -22,13 +26,18 @@ const temForaDaEducacao = (l: LinhaPreviaImportacao) =>
 
 interface PreviaImportacaoTabelaProps {
   linhas: LinhaPreviaImportacao[]
+  /** Mapa linha do arquivo → conflitos de CPF detectados na prévia. */
+  conflitosCpfPorLinha?: Map<number, Set<TipoConflitoCpf>>
 }
 
 /**
  * Tabela da pré-visualização da importação de profissionais, com filtro por
  * categoria e paginação. É só visualização: não altera a prévia nem a gravação.
  */
-export function PreviaImportacaoTabela({ linhas }: PreviaImportacaoTabelaProps) {
+export function PreviaImportacaoTabela({
+  linhas,
+  conflitosCpfPorLinha,
+}: PreviaImportacaoTabelaProps) {
   const [filtro, setFiltro] = useState<FiltroCategoria>('todos')
   const [pagina, setPagina] = useState(1)
   const [itensPorPagina, setItensPorPagina] = useState<number>(ITENS_POR_PAGINA_PADRAO)
@@ -128,42 +137,68 @@ export function PreviaImportacaoTabela({ linhas }: PreviaImportacaoTabelaProps) 
                 </td>
               </tr>
             )}
-            {linhasPagina.map((l) => (
-              <tr key={l._chave} className="border-t border-slate-100 align-top">
-                <td className="px-3 py-1.5 text-slate-500">{l.linha}</td>
-                <td className="px-3 py-1.5 text-slate-800">{l.nome || '—'}</td>
-                <td className="px-3 py-1.5 text-slate-600">{l.email || '—'}</td>
-                <td className="px-3 py-1.5 text-slate-600">{l.unidade_nome || '—'}</td>
-                <td className="px-3 py-1.5 space-y-1">
-                  {l.formacoes.length === 0 && <span className="text-slate-400">—</span>}
-                  {l.formacoes.map((f, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5 flex-wrap">
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] ${corClassificacao[f.classificacao] ?? ''}`}
-                      >
-                        {ROTULOS_CLASSIFICACAO[f.classificacao]}
-                      </Badge>
-                      <span className="text-slate-700">{f.titulo}</span>
-                      {f.especialidade && (
-                        <Badge variant="outline" className="text-[10px] bg-primary/5">
-                          → {f.especialidade}
+            {linhasPagina.map((l) => {
+              const conflitos = conflitosCpfPorLinha?.get(l.linha)
+              const temConflitoCpf = !!conflitos && conflitos.size > 0
+              return (
+                <tr
+                  key={l._chave}
+                  className={
+                    temConflitoCpf
+                      ? 'border-t border-red-200 align-top bg-red-50/60'
+                      : 'border-t border-slate-100 align-top'
+                  }
+                >
+                  <td className="px-3 py-1.5 text-slate-500">{l.linha}</td>
+                  <td className="px-3 py-1.5 text-slate-800">
+                    {l.nome || '—'}
+                    {temConflitoCpf && (
+                      <div className="mt-0.5 flex flex-col items-start gap-0.5">
+                        {[...conflitos].map((tipo) => (
+                          <Badge
+                            key={tipo}
+                            variant="outline"
+                            className="text-[10px] bg-red-100 text-red-800 border-red-300"
+                          >
+                            {ROTULO_TIPO_CONFLITO_CPF[tipo]}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-slate-600">{l.email || '—'}</td>
+                  <td className="px-3 py-1.5 text-slate-600">{l.unidade_nome || '—'}</td>
+                  <td className="px-3 py-1.5 space-y-1">
+                    {l.formacoes.length === 0 && <span className="text-slate-400">—</span>}
+                    {l.formacoes.map((f, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5 flex-wrap">
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] ${corClassificacao[f.classificacao] ?? ''}`}
+                        >
+                          {ROTULOS_CLASSIFICACAO[f.classificacao]}
                         </Badge>
-                      )}
-                    </div>
-                  ))}
-                </td>
-                <td className="px-3 py-1.5">
-                  {l.temExcecao ? (
-                    <Badge variant="outline" className="text-[10px] bg-red-50 text-red-700">
-                      Sim
-                    </Badge>
-                  ) : (
-                    <span className="text-slate-400">—</span>
-                  )}
-                </td>
-              </tr>
-            ))}
+                        <span className="text-slate-700">{f.titulo}</span>
+                        {f.especialidade && (
+                          <Badge variant="outline" className="text-[10px] bg-primary/5">
+                            → {f.especialidade}
+                          </Badge>
+                        )}
+                      </div>
+                    ))}
+                  </td>
+                  <td className="px-3 py-1.5">
+                    {l.temExcecao ? (
+                      <Badge variant="outline" className="text-[10px] bg-red-50 text-red-700">
+                        Sim
+                      </Badge>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>

@@ -1,42 +1,50 @@
-import { useEffect, useRef, useState } from 'react'
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Download,
-  FileSpreadsheet,
-  Loader2,
-  RotateCcw,
-  Save,
-  TriangleAlert,
-  Upload,
-} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { FileSpreadsheet, UploadCloud, ChevronLeft } from 'lucide-react'
+import { toast } from '@/hooks/use-toast'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
+import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
+import {
+  carregarLotesImportacao,
+  carregarExcecoesImportacao,
+  previaImportacaoProfissionais,
+  gravarImportacaoProfissionais,
+  reverterImportacaoProfissionais,
+  type LinhaPreviaImportacao,
+  type PreviaImportacao,
+  type ResultadoImportacao,
+} from '@/services/profissionais-importacao'
+import {
+  detectarConflitosCpf,
+  type ConflitoCpf,
+  type TipoConflitoCpf,
+} from '@/services/profissionais-cpf-duplicado'
+import { PreviaImportacaoTabela } from '@/components/PreviaImportacaoTabela'
+import { BannerConflitosCpf } from '@/components/BannerConflitosCpf'
+import { BarraProgressoGravacao, type EstagioGravacao } from '@/components/BarraProgressoGravacao'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
-import { useToast } from '@/hooks/use-toast'
-import { useAuth } from '@/hooks/use-auth'
-import {
-  carregarExcecoesImportacao,
-  carregarLotesImportacao,
-  gravarImportacaoProfissionais,
-  previaImportacaoProfissionais,
-  reverterImportacaoProfissionais,
-  LinhaPreviaImportacao,
-  PreviaImportacao,
-  ResultadoImportacao,
-} from '@/services/profissionais-importacao'
-import { PreviaImportacaoTabela } from '@/components/PreviaImportacaoTabela'
+import { registrarAuditoria } from '@/services/auditoria'
+
+type Passo = 'upload' | 'previa' | 'gravado'
+
+const ROTULO_TELA = 'Importação de Profissionais'
+
+const CARDS_TOTAIS = [
+  { chave: 'totalLinhas', rotulo: 'Linhas no arquivo', classe: 'text-slate-700' },
+  { chave: 'importados', rotulo: 'Profissionais a criar', classe: 'text-emerald-600' },
+  { chave: 'atualizados', rotulo: 'A atualizar', classe: 'text-sky-600' },
+  { chave: 'ignorados', rotulo: 'Sem ação (ignorados)', classe: 'text-slate-500' },
+  {
+    chave: 'comEspecialidadeAtribuida',
+    rotulo: 'Com especialidade atribuída',
+    classe: 'text-violet-600',
+  },
+  { chave: 'foraDaEducacao', rotulo: 'Títulos fora da educação', classe: 'text-amber-600' },
+  { chave: 'emExcecao', rotulo: 'Em exceção', classe: 'text-red-600' },
+] as const
 
 interface LoteImportacao {
   id: string
@@ -56,8 +64,8 @@ interface LoteImportacao {
 
 interface ExcecaoImportacao {
   id: string
-  nome_profissional: string | null
-  email_profissional: string | null
+  nome_profissional: string
+  email_profissional: string
   original: string
   motivo: string
   resolvido: boolean
@@ -65,483 +73,375 @@ interface ExcecaoImportacao {
 }
 
 export default function ImportacaoProfissionais() {
-  const { toast } = useToast()
-  const { isAdmin, canEdit } = useAuth()
-  const podeEditar = isAdmin || canEdit('importacao_profissionais')
-
-  const [arquivo, setArquivo] = useState<File | null>(null)
+  const [passo, setPasso] = useState<Passo>('upload')
+  const [carregandoPrevia, setCarregandoPrevia] = useState(false)
   const [previa, setPrevia] = useState<PreviaImportacao | null>(null)
-  const [processandoPrevia, setProcessandoPrevia] = useState(false)
-  const [erroPrevia, setErroPrevia] = useState<string | null>(null)
+  const [arquivoNome, setArquivoNome] = useState('')
+  const [arquivoSelecionado, setArquivoSelecionado] = useState<File | null>(null)
+  const [conflitosCpf, setConflitosCpf] = useState<ConflitoCpf[]>([])
+  const [conflitosPorLinha, setConflitosPorLinha] = useState<Map<number, Set<TipoConflitoCpf>>>(
+    new Map(),
+  )
   const [gravando, setGravando] = useState(false)
-  const [dialogoGravarAberto, setDialogoGravarAberto] = useState(false)
-  const [resultadoGravacao, setResultadoGravacao] = useState<
-    ResultadoImportacao['resultado'] | null
-  >(null)
-  const [erroGravacao, setErroGravacao] = useState<string | null>(null)
+  const [estagioGravacao, setEstagioGravacao] = useState<EstagioGravacao | null>(null)
+  const [mensagemGravacao, setMensagemGravacao] = useState<string | null>(null)
+  const [resultado, setResultado] = useState<ResultadoImportacao | null>(null)
   const [lotes, setLotes] = useState<LoteImportacao[]>([])
   const [excecoes, setExcecoes] = useState<ExcecaoImportacao[]>([])
-  const [carregandoLotes, setCarregandoLotes] = useState(false)
-  const [loteParaReverter, setLoteParaReverter] = useState<LoteImportacao | null>(null)
-  const [revertendo, setRevertendo] = useState(false)
   const inputArquivoRef = useRef<HTMLInputElement>(null)
 
-  const carregarLotesEExcecoes = async () => {
-    setCarregandoLotes(true)
+  const temConflitoRecusavel = useMemo(
+    () => conflitosCpf.some((c) => c.tipo === 'NO_ARQUIVO' || c.tipo === 'JA_CADASTRADO'),
+    [conflitosCpf],
+  )
+
+  const carregarListas = useCallback(async () => {
     try {
-      const [lotesCarregados, excecoesCarregadas] = await Promise.all([
-        carregarLotesImportacao(),
-        carregarExcecoesImportacao(),
-      ])
-      setLotes(lotesCarregados)
-      setExcecoes(excecoesCarregadas)
-    } catch (e: any) {
+      const [ls, ex] = await Promise.all([carregarLotesImportacao(), carregarExcecoesImportacao()])
+      setLotes(ls as LoteImportacao[])
+      setExcecoes(ex as ExcecaoImportacao[])
+    } catch {
       toast({
-        title: 'Erro ao carregar lotes/exceções',
-        description: e?.message ?? 'Tente novamente.',
+        title: 'Falha ao carregar lotes recentes',
+        description: 'Não foi possível ler o histórico de importações.',
         variant: 'destructive',
       })
-    } finally {
-      setCarregandoLotes(false)
     }
-  }
-
-  useEffect(() => {
-    carregarLotesEExcecoes()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const selecionarArquivo = (f: File | null) => {
-    setArquivo(f)
-    setPrevia(null)
-    setErroPrevia(null)
-    setResultadoGravacao(null)
-    setErroGravacao(null)
-  }
+  useEffect(() => {
+    carregarListas()
+  }, [carregarListas])
 
-  const gerarPrevia = async () => {
-    if (!arquivo) return
-    setProcessandoPrevia(true)
-    setErroPrevia(null)
+  const gerarPrevia = async (arquivo: File) => {
+    setCarregandoPrevia(true)
+    setPrevia(null)
+    setConflitosCpf([])
+    setConflitosPorLinha(new Map())
+    setMensagemGravacao(null)
+    setResultado(null)
+    setArquivoNome(arquivo.name)
+    setArquivoSelecionado(arquivo)
     try {
       const p = await previaImportacaoProfissionais(arquivo)
       setPrevia(p)
+      setPasso('previa')
+      // Detecção de CPFs (não bloqueia a prévia se falhar).
+      try {
+        const deteccao = await detectarConflitosCpf(p.linhas)
+        setConflitosCpf(deteccao.conflitos)
+        setConflitosPorLinha(deteccao.mapaPorLinha)
+      } catch {
+        // A RPC recusa na gravação de qualquer forma.
+      }
+    } catch (e) {
       toast({
-        title: 'Pré-visualização gerada',
-        description: `${p.importados} profissional(is) com formações/especialidades a processar.`,
+        title: 'Falha ao ler a planilha',
+        description: e instanceof Error ? e.message : 'Erro desconhecido.',
+        variant: 'destructive',
       })
-    } catch (e: any) {
-      setErroPrevia(e?.message ?? 'Falha ao ler o arquivo.')
+      setArquivoSelecionado(null)
     } finally {
-      setProcessandoPrevia(false)
+      setCarregandoPrevia(false)
     }
   }
 
   const confirmarGravacao = async () => {
-    if (!arquivo || !previa) return
-    setDialogoGravarAberto(false)
+    if (!previa || !arquivoSelecionado || gravando) return
     setGravando(true)
-    setErroGravacao(null)
+    setMensagemGravacao(null)
+    setResultado(null)
+    setEstagioGravacao('enviando')
+    // Etapas do frontend: a RPC é uma única chamada — os estágios avançam
+    // por etapas do processo no cliente e a barra fica indeterminada na espera.
+    await new Promise((r) => setTimeout(r, 350))
+    setEstagioGravacao('gravando')
     try {
-      const linhas: LinhaPreviaImportacao[] = previa.linhas
-      const resultado = await gravarImportacaoProfissionais(linhas, arquivo.name)
-      setResultadoGravacao(resultado as unknown as ResultadoImportacao['resultado'])
-      setPrevia(null)
-      setArquivo(null)
-      if (inputArquivoRef.current) inputArquivoRef.current.value = ''
+      const res = await gravarImportacaoProfissionais(previa.linhas, arquivoNome)
+      setEstagioGravacao('registrando')
+      await new Promise((r) => setTimeout(r, 250))
+      setEstagioGravacao('sucesso')
+      setResultado(res)
+      setMensagemGravacao('Importação gravada com sucesso')
       toast({
         title: 'Importação gravada com sucesso',
-        description: 'O lote está registrado na Auditoria e pode ser revertido.',
+        description: 'Os profissionais e formações foram registrados.',
       })
-      carregarLotesEExcecoes()
-    } catch (e: any) {
-      setErroGravacao(e?.message ?? 'Falha ao gravar a importação.')
-      toast({
-        title: 'Erro ao gravar a importação',
-        description: e?.message ?? 'Tente novamente.',
-        variant: 'destructive',
+      await registrarAuditoria({
+        entidade: 'Importação de Profissionais',
+        acao: 'CRIAR',
+        descricao: `Gravação do lote do arquivo ${arquivoNome}`,
+        detalhes: {
+          arquivo: arquivoNome,
+          importados: res.resultado?.importados ?? 0,
+          atualizados: res.resultado?.atualizados ?? 0,
+        },
       })
+      await carregarListas()
+    } catch (e) {
+      setEstagioGravacao('erro')
+      const msg = e instanceof Error ? e.message : 'Falha ao gravar a importação.'
+      setMensagemGravacao(msg)
+      toast({ title: 'Falha na gravação', description: msg, variant: 'destructive' })
     } finally {
       setGravando(false)
     }
   }
 
-  const confirmarReversao = async () => {
-    if (!loteParaReverter) return
-    setRevertendo(true)
+  const descartarPrevia = () => {
+    setPasso('upload')
+    setPrevia(null)
+    setConflitosCpf([])
+    setConflitosPorLinha(new Map())
+    setMensagemGravacao(null)
+    setResultado(null)
+    setEstagioGravacao(null)
+    setArquivoSelecionado(null)
+    setArquivoNome('')
+    if (inputArquivoRef.current) inputArquivoRef.current.value = ''
+  }
+
+  const reverterLote = async (loteId: string, codigo: string | null) => {
     try {
-      await reverterImportacaoProfissionais(loteParaReverter.id)
+      const r = await reverterImportacaoProfissionais(loteId)
       toast({
-        title: 'Lote revertido',
-        description: `O lote ${loteParaReverter.codigo ?? ''} foi revertido e registrado na Auditoria.`,
+        title: `Lote ${codigo ?? loteId} revertido`,
+        description: `${r.profissionais_removidos} profissionais e ${r.formacoes_removidas} formações removidos.`,
       })
-      setLoteParaReverter(null)
-      carregarLotesEExcecoes()
-    } catch (e: any) {
+      await registrarAuditoria({
+        entidade: 'Importação de Profissionais',
+        acao: 'EXCLUIR',
+        descricao: `Reversão do lote ${codigo ?? loteId}`,
+        registro_codigo: loteId,
+        detalhes: { lote: loteId, codigo: codigo ?? null },
+      })
+      await carregarListas()
+    } catch (e) {
       toast({
-        title: 'Erro ao reverter o lote',
-        description: e?.message ?? 'Tente novamente.',
+        title: 'Falha ao reverter o lote',
+        description: e instanceof Error ? e.message : 'Erro desconhecido.',
         variant: 'destructive',
       })
-    } finally {
-      setRevertendo(false)
     }
   }
 
-  return (
-    <div className="p-6 space-y-6">
-      {/* Cabeçalho */}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Importação de Profissionais</h1>
-          <p className="text-sm text-slate-600">
-            Importa profissionais da planilha XLSX da CAME, atualizando quem já existe por e-mail
-            (nunca duplica), gravando até 3 títulos de pós-graduação como formação e atribuindo
-            especialidade de atuação quando o casamento com o catálogo for claro.
-          </p>
-        </div>
-        <BotaoAjudaModulo menuKey="importacao_profissionais" />
-      </div>
-
-      {/* Upload */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-primary" />
-            Arquivo da Planilha (XLSX)
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4 items-end">
-            <div className="space-y-1.5">
-              <Label htmlFor="importacao-arquivo">Arquivo XLSX de profissionais *</Label>
-              <input
-                ref={inputArquivoRef}
-                id="importacao-arquivo"
-                type="file"
-                accept=".xlsx,.xls"
-                onChange={(e) => selecionarArquivo(e.target.files?.[0] ?? null)}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm file:mr-3 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-0.5 file:text-xs file:font-medium"
-              />
-            </div>
-            <Button onClick={gerarPrevia} disabled={!arquivo || processandoPrevia}>
-              {processandoPrevia ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Lendo planilha...
-                </>
-              ) : (
-                <>
-                  <Upload className="w-4 h-4" />
-                  Gerar Pré-visualização
-                </>
-              )}
-            </Button>
+  if (passo === 'upload') {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800">{ROTULO_TELA}</h1>
+            <p className="text-sm text-slate-500">
+              Importe a planilha da CAME com os profissionais da rede.
+            </p>
           </div>
-          <p className="text-xs text-slate-500">
-            A aba "Profissionais 2" do arquivo é lida; linhas do mesmo profissional (mesmo e-mail)
-            são agrupadas. A gravação só acontece após a pré-visualização ser confirmada.
-          </p>
-        </CardContent>
-      </Card>
+          <BotaoAjudaModulo menuKey="importacao_profissionais" />
+        </div>
 
-      {/* Pré-visualização obrigatória */}
-      {previa && (
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Pré-visualização (NADA foi gravado ainda)
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UploadCloud className="w-5 h-5 text-primary" />
+              Selecionar planilha (.xlsx)
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-5">
-            {/* Contagens resumidas */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <p className="text-xs text-slate-500 font-medium">Linhas no arquivo</p>
-                <p className="text-xl font-bold text-slate-900">{previa.totalLinhas}</p>
-              </div>
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-                <p className="text-xs text-emerald-700 font-medium">Importados</p>
-                <p className="text-xl font-bold text-emerald-800">{previa.importados}</p>
-              </div>
-              <div className="rounded-lg border border-sky-200 bg-sky-50 p-3">
-                <p className="text-xs text-sky-700 font-medium">Com especialidade atribuída</p>
-                <p className="text-xl font-bold text-sky-800">{previa.comEspecialidadeAtribuida}</p>
-              </div>
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                <p className="text-xs text-amber-700 font-medium">Fora da educação</p>
-                <p className="text-xl font-bold text-amber-800">{previa.foraDaEducacao}</p>
-              </div>
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3">
-                <p className="text-xs text-red-700 font-medium">Em exceção</p>
-                <p className="text-xl font-bold text-red-800">{previa.emExcecao}</p>
-              </div>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="arquivo-importacao">Arquivo</Label>
+              <Input
+                id="arquivo-importacao"
+                ref={inputArquivoRef}
+                type="file"
+                accept=".xlsx,.xls"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) gerarPrevia(f)
+                }}
+                disabled={carregandoPrevia}
+              />
             </div>
-            <p className="text-xs text-slate-500">
-              Ignorados (sem formação/especialidade): {previa.ignorados}. Prévia não distingue
-              CRIAR/ATUALIZAR: a decisão é feita no servidor por e-mail (nunca duplica).
-            </p>
-
-            {/* Tabela de linhas, com filtro por categoria e paginação */}
-            <PreviaImportacaoTabela linhas={previa.linhas} />
-
-            {podeEditar && (
-              <div className="flex gap-2 flex-wrap">
-                <Button onClick={() => setDialogoGravarAberto(true)} disabled={gravando}>
-                  {gravando ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Gravando...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4" />
-                      Confirmar Gravação
-                    </>
-                  )}
-                </Button>
-                <Button variant="outline" onClick={() => setPrevia(null)} disabled={gravando}>
-                  Descartar Pré-visualização
-                </Button>
+            {carregandoPrevia && (
+              <p className="text-sm text-slate-500" role="status">
+                Lendo a planilha e montando a pré-visualização…
+              </p>
+            )}
+            <Separator />
+            <div>
+              <h2 className="text-sm font-semibold text-slate-700 mb-2">Lotes recentes</h2>
+              {lotes.length === 0 ? (
+                <p className="text-sm text-slate-500">Nenhuma importação gravada ainda.</p>
+              ) : (
+                <div className="rounded-lg border border-slate-200 overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <caption className="sr-only">Lotes de importação recentes</caption>
+                    <thead className="bg-slate-50 text-slate-600">
+                      <tr>
+                        <th scope="col" className="px-3 py-2 text-left font-semibold">
+                          Lote
+                        </th>
+                        <th scope="col" className="px-3 py-2 text-left font-semibold">
+                          Arquivo
+                        </th>
+                        <th scope="col" className="px-3 py-2 text-left font-semibold">
+                          Linhas
+                        </th>
+                        <th scope="col" className="px-3 py-2 text-left font-semibold">
+                          Criados
+                        </th>
+                        <th scope="col" className="px-3 py-2 text-left font-semibold">
+                          Atualizados
+                        </th>
+                        <th scope="col" className="px-3 py-2 text-left font-semibold">
+                          Status
+                        </th>
+                        <th scope="col" className="px-3 py-2 text-left font-semibold">
+                          Ações
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lotes.map((l) => (
+                        <tr key={l.id} className="border-t border-slate-100">
+                          <td className="px-3 py-1.5 font-medium text-slate-700">
+                            {l.codigo ?? l.id.slice(0, 8)}
+                          </td>
+                          <td className="px-3 py-1.5 text-slate-600">{l.arquivo_nome}</td>
+                          <td className="px-3 py-1.5 text-slate-600">{l.total_linhas}</td>
+                          <td className="px-3 py-1.5 text-emerald-700">{l.profissionais_novos}</td>
+                          <td className="px-3 py-1.5 text-sky-700">
+                            {l.profissionais_atualizados}
+                          </td>
+                          <td className="px-3 py-1.5">
+                            <Badge variant="outline" className="text-[10px]">
+                              {l.status}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-1.5">
+                            {l.status === 'GRAVADO' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => reverterLote(l.id, l.codigo)}
+                              >
+                                Reverter
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            {excecoes.length > 0 && (
+              <div>
+                <h2 className="text-sm font-semibold text-slate-700 mb-2">
+                  Exceções pendentes ({excecoes.length})
+                </h2>
+                <ul className="text-xs text-slate-600 space-y-1 list-disc list-inside">
+                  {excecoes.slice(0, 10).map((ex) => (
+                    <li key={ex.id}>
+                      <span className="font-medium">{ex.nome_profissional}</span> — “{ex.original}”:{' '}
+                      {ex.motivo}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </CardContent>
         </Card>
-      )}
+      </div>
+    )
+  }
 
-      {/* Erro de leitura do arquivo */}
-      {erroPrevia && (
-        <Alert variant="destructive" role="alert">
-          <TriangleAlert className="w-4 h-4" />
-          <AlertTitle>Erro ao ler a planilha</AlertTitle>
-          <AlertDescription>{erroPrevia}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* Erro de gravação */}
-      {erroGravacao && (
-        <Alert variant="destructive" role="alert">
-          <TriangleAlert className="w-4 h-4" />
-          <AlertTitle>Erro ao gravar a importação</AlertTitle>
-          <AlertDescription>{erroGravacao}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* Resultado da gravação */}
-      {resultadoGravacao && (
-        <Alert className="border-emerald-300 bg-emerald-50 text-emerald-900">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <AlertTitle>Importação gravada com sucesso</AlertTitle>
-          <AlertDescription>
-            <ul className="mt-1 space-y-0.5">
-              <li>
-                Linhas processadas: {resultadoGravacao.importados + resultadoGravacao.atualizados}
-              </li>
-              <li>Profissionais novos: {resultadoGravacao.importados}</li>
-              <li>Profissionais atualizados por e-mail: {resultadoGravacao.atualizados}</li>
-              <li>
-                Formações gravadas:{' '}
-                {resultadoGravacao.formacoes_criadas + resultadoGravacao.formacoes_atualizadas}
-              </li>
-              <li>Especialidades atribuídas: {resultadoGravacao.especialidades_atribuidas}</li>
-              <li>Exceções em lista: {resultadoGravacao.excecoes}</li>
-            </ul>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Lotes recentes (com reversão) */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Download className="w-4 h-4 text-primary" />
-            Lotes de Importação Recentes
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {carregandoLotes ? (
-            <p className="text-sm text-slate-500 flex items-center gap-2" role="status">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Carregando lotes...
-            </p>
-          ) : lotes.length === 0 ? (
-            <p className="text-sm text-slate-500">Nenhum lote de importação registrado ainda.</p>
-          ) : (
-            <div className="rounded-lg border border-slate-200 overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr>
-                    <th className="px-3 py-2 text-left font-semibold">Lote</th>
-                    <th className="px-3 py-2 text-left font-semibold">Arquivo</th>
-                    <th className="px-3 py-2 text-left font-semibold">Novos</th>
-                    <th className="px-3 py-2 text-left font-semibold">Atualizados</th>
-                    <th className="px-3 py-2 text-left font-semibold">Formações</th>
-                    <th className="px-3 py-2 text-left font-semibold">Especialidades</th>
-                    <th className="px-3 py-2 text-left font-semibold">Exceções</th>
-                    <th className="px-3 py-2 text-left font-semibold">Status</th>
-                    <th className="px-3 py-2 text-left font-semibold">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lotes.map((l) => (
-                    <tr key={l.id} className="border-t border-slate-100">
-                      <td className="px-3 py-1.5 font-medium text-slate-800">{l.codigo ?? '—'}</td>
-                      <td className="px-3 py-1.5 text-slate-600 max-w-[180px] truncate">
-                        {l.arquivo_nome}
-                      </td>
-                      <td className="px-3 py-1.5 text-slate-700">{l.profissionais_novos}</td>
-                      <td className="px-3 py-1.5 text-slate-700">{l.profissionais_atualizados}</td>
-                      <td className="px-3 py-1.5 text-slate-700">
-                        {l.formacoes_criadas + l.formacoes_atualizadas}
-                      </td>
-                      <td className="px-3 py-1.5 text-slate-700">{l.especialidades_atribuidas}</td>
-                      <td className="px-3 py-1.5 text-slate-700">{l.excecoes}</td>
-                      <td className="px-3 py-1.5">
-                        <Badge
-                          variant="outline"
-                          className={
-                            l.status === 'REVERTIDO'
-                              ? 'bg-slate-100 text-slate-500 border-slate-200'
-                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          }
-                        >
-                          {l.status}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-1.5">
-                        {podeEditar && l.status === 'CONCLUIDO' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setLoteParaReverter(l)}
-                            disabled={revertendo}
-                            className="gap-1 text-xs"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            Reverter
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Lista de exceções navegável */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-600" />
-            Lista de Exceções da Importação
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {carregandoLotes ? (
-            <p className="text-sm text-slate-500 flex items-center gap-2" role="status">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Carregando exceções...
-            </p>
-          ) : excecoes.length === 0 ? (
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={descartarPrevia}
+            aria-label="Voltar para a seleção de arquivo"
+            disabled={gravando}
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800">{ROTULO_TELA}</h1>
             <p className="text-sm text-slate-500">
-              Nenhuma exceção pendente — todas as células da(s) última(s) importação(ões) foram
-              classificadas sem problema.
+              Pré-visualização de <span className="font-medium">{arquivoNome}</span>
             </p>
-          ) : (
-            <div className="rounded-lg border border-slate-200 overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr>
-                    <th className="px-3 py-2 text-left font-semibold">Profissional</th>
-                    <th className="px-3 py-2 text-left font-semibold">E-mail</th>
-                    <th className="px-3 py-2 text-left font-semibold">Conteúdo original</th>
-                    <th className="px-3 py-2 text-left font-semibold">Motivo</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {excecoes.map((exc) => (
-                    <tr key={exc.id} className="border-t border-slate-100 align-top">
-                      <td className="px-3 py-1.5 text-slate-800">{exc.nome_profissional || '—'}</td>
-                      <td className="px-3 py-1.5 text-slate-600">
-                        {exc.email_profissional || '—'}
-                      </td>
-                      <td className="px-3 py-1.5 text-slate-700 max-w-[280px]">{exc.original}</td>
-                      <td className="px-3 py-1.5 text-slate-600">{exc.motivo || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          </div>
+        </div>
+        <BotaoAjudaModulo menuKey="importacao_profissionais" />
+      </div>
+
+      {mensagemGravacao && resultado && (
+        <div
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          role="status"
+        >
+          {mensagemGravacao}
+        </div>
+      )}
+      {mensagemGravacao && estagioGravacao === 'erro' && !resultado && (
+        <div
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          role="alert"
+        >
+          {mensagemGravacao}
+        </div>
+      )}
+
+      {estagioGravacao && (
+        <BarraProgressoGravacao estagio={estagioGravacao} totalLinhas={previa?.importados ?? 0} />
+      )}
+
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+        {CARDS_TOTAIS.map((c) => (
+          <Card key={c.chave}>
+            <CardContent className="pt-4 pb-3 px-4">
+              <p className="text-xs text-slate-500">{c.rotulo}</p>
+              <p className={`text-2xl font-bold ${c.classe}`}>{previa ? previa[c.chave] : '—'}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {passo === 'previa' && previa && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileSpreadsheet className="w-5 h-5 text-primary" />
+              Pré-visualização (nada foi gravado ainda)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <BannerConflitosCpf conflitos={conflitosCpf} />
+            <PreviaImportacaoTabela
+              linhas={previa.linhas}
+              conflitosCpfPorLinha={conflitosPorLinha}
+            />
+            <Separator />
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={confirmarGravacao} disabled={gravando}>
+                {gravando ? 'Gravando…' : 'Confirmar Gravação'}
+              </Button>
+              <Button variant="outline" onClick={descartarPrevia} disabled={gravando}>
+                Descartar Pré-visualização
+              </Button>
+              {temConflitoRecusavel && !gravando && (
+                <p className="text-xs text-red-700">
+                  Há CPFs com conflito: a gravação será recusada pelo servidor. Corrija a planilha e
+                  gere a pré-visualização novamente.
+                </p>
+              )}
             </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Diálogo de confirmação da gravação */}
-      <Dialog
-        open={dialogoGravarAberto}
-        onOpenChange={(aberto) => {
-          if (!aberto) setDialogoGravarAberto(false)
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Confirmar a Gravação da Importação</DialogTitle>
-            <DialogDescription>
-              Confirma a gravação dos profissionais da planilha? Profissionais existentes são
-              ATUALIZADOS por e-mail (nunca duplicados) e até 3 formações por profissional são
-              gravadas. A operação é registrada na Auditoria e o lote pode ser revertido depois.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDialogoGravarAberto(false)}
-              disabled={gravando}
-            >
-              Cancelar
-            </Button>
-            <Button onClick={confirmarGravacao} disabled={gravando}>
-              {gravando ? 'Gravando...' : 'Confirmar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Diálogo de confirmação da reversão */}
-      <Dialog
-        open={!!loteParaReverter}
-        onOpenChange={(aberto) => {
-          if (!aberto) setLoteParaReverter(null)
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Reverter o Lote de Importação</DialogTitle>
-            <DialogDescription>
-              Confirma a reversão do lote {loteParaReverter?.codigo ?? ''}? Formações, vínculos de
-              especialidade e profissionais NOVOS criados por este lote serão removidos;
-              profissionais que já existiam permanecem com seus dados anteriores. A operação é
-              registrada na Auditoria.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setLoteParaReverter(null)}
-              disabled={revertendo}
-            >
-              Cancelar
-            </Button>
-            <Button variant="destructive" onClick={confirmarReversao} disabled={revertendo}>
-              {revertendo ? 'Revertendo...' : 'Reverter'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

@@ -287,6 +287,29 @@
   .animate-spotlight {
     animation: spotlight 2s ease forwards;
   }
+
+  /* Barra indeterminada da gravação da importação (padrão do sistema,
+     com caminho reduced-motion). */
+  @keyframes progresso-indeterminado {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(300%);
+    }
+  }
+
+  .animacao-indeterminada {
+    animation: progresso-indeterminado 1.4s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animacao-indeterminada {
+      animation: none;
+      width: 100%;
+      opacity: 0.5;
+    }
+  }
 }
 
 /* =========================================================================

@@ -296,6 +296,49 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
   }
 }
 
+/**
+ * Traduz erros crus do banco (PostgREST/Postgres) para uma mensagem amigável
+ * em português. A RPC já lança mensagens amigáveis (CPF duplicado, etc.) e
+ * essas passam direto; qualquer outro erro vira texto genérico — nunca o
+ * "duplicate key value violates unique constraint ..." cru.
+ */
+export function traduzirErroGravacao(mensagemErro: string | undefined): string {
+  const msg = (mensagemErro ?? '').trim()
+  if (!msg) return 'Falha ao gravar a importação de profissionais. Tente novamente.'
+  // Mensagens amigáveis lançadas pela RPC passam direto.
+  if (
+    msg.startsWith('Não foi possível gravar:') ||
+    msg.startsWith('Corpo de importação inválido')
+  ) {
+    return msg
+  }
+  if (/duplicate key|unique constraint|profissionais_cpf_unico/i.test(msg)) {
+    return (
+      'Não foi possível gravar: a planilha traz um CPF que já está cadastrado para outro ' +
+      'profissional. Gere a pré-visualização novamente — as linhas com CPF duplicado ficam ' +
+      'sinalizadas em vermelho com o nome de quem já tem o CPF. Corrija a planilha e importe novamente.'
+    )
+  }
+  if (/permission denied|row-level security/i.test(msg)) {
+    return 'Você não tem permissão para gravar esta importação. Fale com um administrador.'
+  }
+  if (/violates foreign key/i.test(msg)) {
+    return (
+      'Não foi possível gravar: há um vínculo inválido na planilha (unidade, cargo ou ' +
+      'especialidade inexistente no cadastro). Corrija a planilha e importe novamente.'
+    )
+  }
+  // Qualquer outro erro cru do banco vira mensagem genérica com o resumo.
+  return `Falha ao gravar a importação de profissionais. Tente novamente. (${resumirErro(msg)})`
+}
+
+/** Resumo curto de um erro técnico, sem o texto completo do Postgres. */
+function resumirErro(msg: string): string {
+  const semPrefixo = msg.replace(/^[\s\S]*?(?:error:|Error:)\s*/i, '').trim()
+  const primeiraLinha = semPrefixo.split('\n')[0] ?? msg
+  return primeiraLinha.length > 160 ? `${primeiraLinha.slice(0, 160)}…` : primeiraLinha
+}
+
 /** Chama a RPC SECURITY DEFINER (gravação server-side, lote reversível). */
 export async function gravarImportacaoProfissionais(
   linhas: LinhaPreviaImportacao[],
@@ -306,6 +349,7 @@ export async function gravarImportacaoProfissionais(
     email: l.email,
     unidade_nome: l.unidade_nome,
     cpf: l.cpf,
+    linha: String(l.linha),
     cargos: l.cargos,
     codigos_sama: l.codigos_sama,
     formacoes: l.formacoes
@@ -331,7 +375,7 @@ export async function gravarImportacaoProfissionais(
     p_usuario_email: usuario.email,
   })
   if (error) {
-    throw new Error(error.message || 'Falha ao gravar a importação de profissionais.')
+    throw new Error(traduzirErroGravacao(error.message))
   }
   return (data ?? {}) as unknown as ResultadoImportacao
 }
