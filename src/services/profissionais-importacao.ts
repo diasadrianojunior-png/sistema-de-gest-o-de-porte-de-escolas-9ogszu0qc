@@ -326,7 +326,7 @@ export async function gravarImportacaoProfissionais(
   const usuario = await getUsuarioAtualParaAuditoria()
   const { data, error } = await supabase.rpc('importar_profissionais_lote', {
     p_arquivo_nome: arquivoNome,
-    p_linhas: JSON.stringify(payload),
+    p_linhas: payload,
     p_usuario_nome: usuario.nome,
     p_usuario_email: usuario.email,
   })
