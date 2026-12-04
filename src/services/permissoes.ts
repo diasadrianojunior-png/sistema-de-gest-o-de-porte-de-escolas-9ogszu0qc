@@ -200,6 +200,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Processamento',
   },
   {
+    key: 'gestao_inscritos_edital',
+    label: 'Gestão de Inscritos por Edital',
+    path: '/processamento/gestao-inscritos-edital',
+    suporta_edicao: true,
+    ordem: 13,
+    categoria: 'Processamento',
+  },
+  {
     key: 'usuarios',
     label: 'Usuários',
     path: '/administracao/usuarios',
@@ -425,6 +433,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     {
       menu_key: 'inscricao_ocupacao_funcoes',
       menu_label: 'Inscrição e Manifestação de Interesse na Ocupação de Funções',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 13,
+    },
+    {
+      menu_key: 'gestao_inscritos_edital',
+      menu_label: 'Gestão de Inscritos por Edital',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,

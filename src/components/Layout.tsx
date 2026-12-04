@@ -38,6 +38,7 @@ import {
   Table2,
   CalendarClock,
   PenLine,
+  UserCog,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -155,6 +156,7 @@ export default function Layout() {
   const isEditalOcupacaoActive = location.pathname === '/processamento/editais-ocupacao-funcoes'
   const isInscricaoOcupacaoActive =
     location.pathname === '/processamento/inscricao-ocupacao-funcoes'
+  const isGestaoInscritosActive = location.pathname === '/processamento/gestao-inscritos-edital'
   const isProcessamentoActive = location.pathname.startsWith('/processamento')
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
 
@@ -182,6 +184,7 @@ export default function Layout() {
   const canViewImportacaoVagas = canView('importacao_vagas')
   const canViewEditalOcupacao = canView('editais_ocupacao_funcoes')
   const canViewInscricaoOcupacao = canView('inscricao_ocupacao_funcoes')
+  const canViewGestaoInscritos = canView('gestao_inscritos_edital')
 
   const canViewUsuarios = canView('usuarios')
   const canViewContasEmail = canView('contas_email')
@@ -217,7 +220,8 @@ export default function Layout() {
     canViewImportacaoProfissionais ||
     canViewImportacaoVagas ||
     canViewEditalOcupacao ||
-    canViewInscricaoOcupacao
+    canViewInscricaoOcupacao ||
+    canViewGestaoInscritos
 
   // Conteúdo unificado da barra lateral (Sidebar)
   const renderSidebarContent = (isMobile = false) => {
@@ -1426,6 +1430,22 @@ export default function Layout() {
                               </span>
                             </NavLink>
                           )}
+                          {canViewGestaoInscritos && (
+                            <NavLink
+                              to="/processamento/gestao-inscritos-edital"
+                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isGestaoInscritosActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <UserCog
+                                className={`w-4 h-4 shrink-0 ${isGestaoInscritosActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span className="truncate">Gestão de Inscritos por Edital</span>
+                            </NavLink>
+                          )}
                           {canViewImportacaoVagas && (
                             <NavLink
                               to="/processamento/importacao-vagas"
@@ -1581,6 +1601,23 @@ export default function Layout() {
                               <span className="truncate">
                                 Inscrição e Manifestação de Interesse na Ocupação de Funções
                               </span>
+                            </NavLink>
+                          )}
+                          {canViewGestaoInscritos && (
+                            <NavLink
+                              to="/processamento/gestao-inscritos-edital"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Gestão de Inscritos por Edital"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isGestaoInscritosActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <UserCog
+                                className={`w-3.5 h-3.5 shrink-0 ${isGestaoInscritosActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Gestão de Inscritos por Edital</span>
                             </NavLink>
                           )}
                           {canViewImportacaoVagas && (
@@ -1887,11 +1924,13 @@ export default function Layout() {
                             ? 'Editais de Ocupação de Funções'
                             : isInscricaoOcupacaoActive
                               ? 'Inscrição e Manifestação de Interesse na Ocupação de Funções'
-                              : isImportacaoProfissionaisActive
-                                ? 'Importação de Profissionais'
-                                : isImportacaoVagasActive
-                                  ? 'Importação de Vagas'
-                                  : ''}
+                              : isGestaoInscritosActive
+                                ? 'Gestão de Inscritos por Edital'
+                                : isImportacaoProfissionaisActive
+                                  ? 'Importação de Profissionais'
+                                  : isImportacaoVagasActive
+                                    ? 'Importação de Vagas'
+                                    : ''}
                   </span>
                 </>
               )}

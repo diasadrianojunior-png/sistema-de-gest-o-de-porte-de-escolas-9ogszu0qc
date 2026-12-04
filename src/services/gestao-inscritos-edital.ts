@@ -2,8 +2,13 @@
 // sobre as inscrições do módulo "Inscrição e Manifestação de Interesse na
 // Ocupação de Funções". Não cria registros: apenas edita e exclui logicamente.
 import { supabase } from '@/lib/supabase/client'
+import { registrarAuditoria, getUsuarioAtualParaAuditoria } from '@/services/auditoria'
+import { getPermissoesUsuario } from '@/services/permissoes'
+import type { SistemaMenuKey } from '@/types/gestao-escolar'
 
-export const ENTIDADE_AUDITORIA_GESTAO_INSCRITOS = 'Inscrição Ocupação de Funções'
+export const MENU_KEY_GESTAO_INSCRITOS: SistemaMenuKey = 'gestao_inscritos_edital'
+export const ENTIDADE_AUDITORIA_GESTAO_INSCRITOS = 'Gestão de Inscritos por Edital'
+export const ENTIDADE_AUDITORIA_INSCRICAO_OCUPACAO = 'Inscrição de Ocupação de Função'
 
 export const PROCESSOS_OCUPACAO = [
   'SALA_RECURSOS_MULTIFUNCIONAIS',
@@ -59,7 +64,7 @@ export interface InscricaoGestaoRow {
   processos: string[] | null
   funcoes_escolhidas: string[] | null
   funcoes_escolhidas_ids: string[] | null
-  anexos: AnexoGestaoInscricao[] | null
+  justificativa_exclusao: string | null
 }
 
 export interface FuncaoVinculadaEdital {
@@ -187,14 +192,12 @@ export async function salvarEdicaoInscricaoGestao(
     }
   }
 
-  await registrarAuditoriaEdicao(input)
+  await registrarAuditoriaEdicao(input, input.dadosAntes, input.dadosDepois)
 }
 
-/** Exclusão LÓGICA: exige justificativa e grava na coluna justificativa_exclusao. */
+/** Exclusão LÓGICA (status='EXCLUIDA' + justificativa_exclusao): exige justificativa. */
 export async function excluirInscricaoGestao(
-  row: Pick<InscricaoGestaoRow, 'id' | 'identificador' | 'dadosSnapshot'> extends never
-    ? never
-    : InscricaoGestaoRow,
+  row: InscricaoGestaoRow,
   justificativa: string,
   dadosSnapshot: Record<string, unknown>,
 ): Promise<void> {
@@ -215,31 +218,61 @@ export async function excluirInscricaoGestao(
   await registrarAuditoriaExclusao(row, justificativa.trim(), dadosSnapshot)
 }
 
-// Auditoria — preenchida conforme o padrão registrarAuditoria do projeto.
-import { registrarAuditoria } from './auditoria'
-
-async function registrarAuditoriaEdicao(input: SalvarEdicaoInscricaoInput): Promise<void> {
+async function registrarAuditoriaEdicao(
+  row: Pick<InscricaoGestaoRow, 'identificador'>,
+  dadosAntes: Record<string, unknown>,
+  dadosDepois: Record<string, unknown>,
+): Promise<void> {
+  const usuario = await getUsuarioAtualParaAuditoria()
   await registrarAuditoria({
-    acao: 'editar',
-    entidade: ENTIDADE_AUDITORIA_GESTAO_INSCRITOS,
-    entidadeId: input.identificador,
-    dadosAntes: input.dadosAntes,
-    dadosDepois: input.dadosDepois,
+    entidade: ENTIDADE_AUDITORIA_INSCRICAO_OCUPACAO,
+    registro_codigo: row.identificador,
+    acao: 'Edição',
+    descricao: `Inscrição ${row.identificador} editada pelo módulo Gestão de Inscritos por Edital`,
+    usuario_id: usuario?.id,
+    usuario_nome: usuario?.nome,
+    detalhes: { antes: dadosAntes, depois: dadosDepois },
   })
 }
 
 async function registrarAuditoriaExclusao(
-  row: Pick<InscricaoGestaoRow, 'id' | 'identificador'>,
+  row: Pick<InscricaoGestaoRow, 'identificador'>,
   justificativa: string,
   dadosSnapshot: Record<string, unknown>,
 ): Promise<void> {
+  const usuario = await getUsuarioAtualParaAuditoria()
   await registrarAuditoria({
-    acao: 'excluir',
-    entidade: ENTIDADE_AUDITORIA_GESTAO_INSCRITOS,
-    entidadeId: row.identificador,
-    detalhes: `Justificativa da exclusão: ${justificativa}`,
-    dadosAntes: dadosSnapshot,
+    entidade: ENTIDADE_AUDITORIA_INSCRICAO_OCUPACAO,
+    registro_codigo: row.identificador,
+    acao: 'Exclusão',
+    descricao: `Inscrição ${row.identificador} excluída (lógica) pelo módulo Gestão de Inscritos por Edital. Justificativa: ${justificativa}`,
+    usuario_id: usuario?.id,
+    usuario_nome: usuario?.nome,
+    detalhes: { antes: dadosSnapshot, justificativa_exclusao: justificativa },
   })
+}
+
+/**
+ * Verifica se o usuário logado pode ver/editar no módulo Gestão de Inscritos por
+ * Edital, consultando as permissões do menuKey na matriz do usuário.
+ */
+export async function verificarPermissaoGestaoInscritos(): Promise<{
+  podeVer: boolean
+  podeEditar: boolean
+}> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { podeVer: false, podeEditar: false }
+
+  try {
+    const permissoes = await getPermissoesUsuario(user.id)
+    const item = permissoes.find((p) => p.menu_key === MENU_KEY_GESTAO_INSCRITOS)
+    if (!item) return { podeVer: false, podeEditar: false }
+    return { podeVer: Boolean(item.pode_ver), podeEditar: Boolean(item.pode_editar) }
+  } catch {
+    return { podeVer: false, podeEditar: false }
+  }
 }
 
 /** Link assinado para visualizar um anexo existente (somente leitura). */

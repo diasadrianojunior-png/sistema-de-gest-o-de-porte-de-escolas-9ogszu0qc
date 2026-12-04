@@ -944,6 +944,48 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'gestao_inscritos_edital',
+    titulo: 'Gestão de Inscritos por Edital',
+    categoria: 'Processamento',
+    path: '/processamento/gestao-inscritos-edital',
+    resumo:
+      'Módulo para Operadores e Administradores visualizarem as inscrições de TODOS os candidatos do módulo "Inscrição e Manifestação de Interesse na Ocupação de Funções", editarem os dados declarados pelo candidato e excluírem inscrições de forma LÓGICA (status EXCLUIDA), sempre com justificativa obrigatória registrada na Auditoria.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Dar ao Operador/Administrador visão consolidada de todas as inscrições (INS-XXXX) de todos os candidatos, por edital.',
+          'Permitir corrigir/complementar os dados declarados na inscrição e excluir inscrições indevidas sem apagar o registro do banco (exclusão lógica).',
+        ],
+      },
+      {
+        titulo: 'Como usar',
+        itens: [
+          'Use o filtro por edital (número EDT-XXXX + título) e a busca por nome ou e-mail do candidato para localizar a inscrição.',
+          'Clique em "Editar" para abrir o formulário: nota da ficha de avaliação, faltas injustificadas, Pós-Graduação em EJA (carga horária e instituição), regime de adaptação, funções escolhidas e processos seletivos.',
+          'A edição NÃO exige reenvio de anexos: os anexos existentes aparecem somente para leitura, com link para visualizar.',
+          'Clique em "Excluir" para abrir o diálogo de exclusão: a justificativa é OBRIGATÓRIA — sem ela a gravação é bloqueada com mensagem clara.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'O módulo NÃO cria inscrições: o identificador INS-XXXX nasce na tela do candidato e aqui só é editado ou excluído.',
+          'Na exclusão lógica o status vira EXCLUIDA e a justificativa fica gravada na própria inscrição; a inscrição some da listagem padrão (use o filtro "Mostrar excluídas" para vê-la).',
+          'As funções oferecidas na edição são somente as vinculadas ao edital da inscrição (dependência dinâmica com o módulo Editais de Ocupação de Funções).',
+          'A inscrição excluída/editada continua visível e gerenciável pelo próprio candidato na tela dele (não é apagada).',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar) para Operadores e Administradores; o Profissional Candidato NÃO tem este menu.',
+          'Toda edição e toda exclusão são registradas na Auditoria (entidade "Gestão de Inscritos por Edital"), com dados antes/depois e a justificativa da exclusão no detalhe do registro.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'migracao_vagas',
     titulo: 'Migração de Vagas',
     categoria: 'Processamento',

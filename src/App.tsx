@@ -35,6 +35,7 @@ import ImportacaoProfissionais from './pages/ImportacaoProfissionais'
 import ImportacaoVagas from './pages/ImportacaoVagas'
 import { EditalOcupacaoFuncoesPage } from './pages/EditalOcupacaoFuncoes'
 import { InscricaoOcupacaoFuncoesPage } from './pages/InscricaoOcupacaoFuncoes'
+import GestaoInscritosEditalPage from './pages/GestaoInscritosEdital'
 import { RouteGuard } from './components/RouteGuard'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import NotFound from './pages/NotFound'
@@ -173,6 +174,14 @@ const App = () => (
                 element={
                   <RouteGuard menuKey="inscricao_ocupacao_funcoes">
                     <InscricaoOcupacaoFuncoesPage />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/processamento/gestao-inscritos-edital"
+                element={
+                  <RouteGuard menuKey="gestao_inscritos_edital">
+                    <GestaoInscritosEditalPage />
                   </RouteGuard>
                 }
               />
