@@ -22,6 +22,7 @@ import {
 } from '@/services/profissionais-cpf-duplicado'
 import { PreviaImportacaoTabela } from '@/components/PreviaImportacaoTabela'
 import { BannerConflitosCpf } from '@/components/BannerConflitosCpf'
+import { BannerCpfVazioInvalido } from '@/components/BannerCpfVazioInvalido'
 import { BarraProgressoGravacao, type EstagioGravacao } from '@/components/BarraProgressoGravacao'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -399,6 +400,19 @@ export default function ImportacaoProfissionais() {
         <BarraProgressoGravacao estagio={estagioGravacao} totalLinhas={previa?.importados ?? 0} />
       )}
 
+      <BannerCpfVazioInvalido
+        vazias={
+          previa?.linhas
+            ?.filter((l) => l.situacaoCpf === 'VAZIO')
+            .map((l) => ({ linha: l.linha, nome: l.nome, email: l.email, cpf: l.cpf })) ?? []
+        }
+        invalidas={
+          previa?.linhas
+            ?.filter((l) => l.situacaoCpf === 'INVALIDO')
+            .map((l) => ({ linha: l.linha, nome: l.nome, email: l.email, cpf: l.cpf })) ?? []
+        }
+      />
+
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
         {CARDS_TOTAIS.map((c) => (
           <Card key={c.chave}>
@@ -420,6 +434,14 @@ export default function ImportacaoProfissionais() {
           </CardHeader>
           <CardContent className="space-y-4">
             <BannerConflitosCpf conflitos={conflitosCpf} />
+            <BannerCpfVazioInvalido
+              vazias={previa.linhas
+                .filter((l) => l.situacaoCpf === 'VAZIO')
+                .map((l) => ({ linha: l.linha, nome: l.nome, email: l.email, cpf: l.cpf }))}
+              invalidas={previa.linhas
+                .filter((l) => l.situacaoCpf === 'INVALIDO')
+                .map((l) => ({ linha: l.linha, nome: l.nome, email: l.email, cpf: l.cpf }))}
+            />
             <PreviaImportacaoTabela
               linhas={previa.linhas}
               conflitosCpfPorLinha={conflitosPorLinha}
@@ -436,6 +458,12 @@ export default function ImportacaoProfissionais() {
                 <p className="text-xs text-red-700">
                   Há CPFs com conflito: a gravação será recusada pelo servidor. Corrija a planilha e
                   gere a pré-visualização novamente.
+                </p>
+              )}
+              {previa.cpfInvalido > 0 && !gravando && (
+                <p className="text-xs text-red-700">
+                  Há CPF(s) com dígito verificador inválido: a gravação será recusada. Corrija a
+                  planilha e gere a pré-visualização novamente.
                 </p>
               )}
             </div>

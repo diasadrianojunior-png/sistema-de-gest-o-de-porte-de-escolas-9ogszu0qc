@@ -19,6 +19,9 @@ import {
   TituloNormalizado,
   ROTULOS_CLASSIFICACAO,
 } from './profissionais-importacao-parser'
+// Validação do dígito verificador reutilizada do cadastro (mesma regra do
+// cadastro manual — nunca uma segunda versão divergente).
+import { formatarCpf, normalizarCpf, validarDigitosVerificadoresCpf } from './profissionais'
 
 const URL_SHEETJS_CDN = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
 
@@ -67,12 +70,30 @@ export interface FormacaoPrevia {
   motivoExcecao: string | null
 }
 
+export type SituacaoCpfLinha = 'OK' | 'VAZIO' | 'INVALIDO'
+
 export interface LinhaPreviaImportacao extends LinhaProfissionalXlsx {
   _chave: string
   acao: 'CRIAR' | 'ATUALIZAR' | 'IGNORAR'
   formacoes: FormacaoPrevia[]
   temEspecialidadeAtribuida: boolean
   temExcecao: boolean
+  /**
+   * Situação do CPF na linha (regra do usuário):
+   * - VAZIO: permitido gravar, mas sinalizado na prévia;
+   * - INVALIDO: CPF preenchido com dígito verificador inválido (módulo 11)
+   *   ou sequência repetida — RECUSA a gravação;
+   * - OK: CPF válido ou ausente tratado em VAZIO.
+   */
+  situacaoCpf: SituacaoCpfLinha
+}
+
+/** Classifica o CPF da linha: vazio (permitido) × inválido (recusa) × OK. */
+export function situacaoCpfDaLinha(cpf: string | null | undefined): SituacaoCpfLinha {
+  const digitos = normalizarCpf(cpf)
+  if (!digitos) return 'VAZIO'
+  if (digitos.length !== 11 || !validarDigitosVerificadoresCpf(digitos)) return 'INVALIDO'
+  return 'OK'
 }
 
 export interface PreviaImportacao {
@@ -83,6 +104,10 @@ export interface PreviaImportacao {
   comEspecialidadeAtribuida: number
   foraDaEducacao: number
   emExcecao: number
+  /** Linhas sem CPF — gravam sem o documento, sinalizadas na prévia. */
+  semCpf: number
+  /** Linhas com CPF preenchido e dígito verificador inválido — recusa a gravação. */
+  cpfInvalido: number
   titulosNormalizados: Array<{
     original: string
     titulo: string
@@ -230,6 +255,8 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
   let importados = 0
   let atualizados = 0
   let ignorados = 0
+  let semCpf = 0
+  let cpfInvalido = 0
 
   for (const grp of linhasAgrupadas.values()) {
     const formacoes: FormacaoPrevia[] = []
@@ -279,8 +306,11 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
       formacoes,
       temEspecialidadeAtribuida: temEspecialidade,
       temExcecao,
+      situacaoCpf: situacaoCpfDaLinha(grp.cpf),
     })
     if (temEspecialidade) comEspecialidadeAtribuida++
+    if (linhas[linhas.length - 1].situacaoCpf === 'VAZIO') semCpf++
+    else if (linhas[linhas.length - 1].situacaoCpf === 'INVALIDO') cpfInvalido++
   }
 
   return {
@@ -291,6 +321,8 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     comEspecialidadeAtribuida,
     foraDaEducacao,
     emExcecao,
+    semCpf,
+    cpfInvalido,
     titulosNormalizados: titulosNormalizados.slice(0, 30),
     linhas,
   }
@@ -344,6 +376,23 @@ export async function gravarImportacaoProfissionais(
   linhas: LinhaPreviaImportacao[],
   arquivoNome: string,
 ): Promise<ResultadoImportacao> {
+  // Rede de segurança no cliente (a recusa real é a RPC): CPF preenchido com
+  // dígito verificador inválido NÃO vai para o servidor — o usuário vê a
+  // mensagem amigável na hora, sem esperar o round-trip. Linha sem CPF segue.
+  const invalidas = linhas.filter((l) => l.situacaoCpf === 'INVALIDO')
+  if (invalidas.length > 0) {
+    const nomeadas = invalidas
+      .slice(0, 5)
+      .map(
+        (l) => `CPF ${formatarCpf(l.cpf)} (linha ${l.linha}, candidato ${l.nome || '(sem nome)'})`,
+      )
+      .join('; ')
+    const resto = invalidas.length > 5 ? ` e mais ${invalidas.length - 5} linha(s)` : ''
+    throw new Error(
+      `Não foi possível gravar: ${invalidas.length} CPF(s) com dígito verificador inválido — ${nomeadas}${resto}. ` +
+        'Corrija a planilha e importe novamente.',
+    )
+  }
   const payload = linhas.map((l) => ({
     nome: l.nome,
     email: l.email,

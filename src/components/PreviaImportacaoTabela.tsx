@@ -2,14 +2,25 @@ import { useEffect, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
-import type { LinhaPreviaImportacao } from '@/services/profissionais-importacao'
+import type { LinhaPreviaImportacao, SituacaoCpfLinha } from '@/services/profissionais-importacao'
 import {
   ROTULO_TIPO_CONFLITO_CPF,
   type TipoConflitoCpf,
 } from '@/services/profissionais-cpf-duplicado'
 import { ROTULOS_CLASSIFICACAO } from '@/services/profissionais-importacao-parser'
 
-type FiltroCategoria = 'todos' | 'excecoes' | 'fora_educacao'
+type FiltroCategoria = 'todos' | 'excecoes' | 'fora_educacao' | 'cpf_vazio_invalido'
+
+const ROTULO_SITUACAO_CPF: Record<SituacaoCpfLinha, string | null> = {
+  OK: null,
+  VAZIO: 'CPF não informado',
+  INVALIDO: 'CPF inválido (dígito verificador não confere)',
+}
+
+const COR_SITUACAO_CPF: Record<Exclude<SituacaoCpfLinha, 'OK'>, string> = {
+  VAZIO: 'text-[10px] bg-amber-50 text-amber-700 border-amber-200',
+  INVALIDO: 'text-[10px] bg-red-100 text-red-800 border-red-300',
+}
 
 const OPCOES_ITENS_POR_PAGINA = [10, 50, 100] as const
 
@@ -49,9 +60,15 @@ export function PreviaImportacaoTabela({
 
   const totalExcecoes = useMemo(() => linhas.filter((l) => l.temExcecao).length, [linhas])
   const totalForaEducacao = useMemo(() => linhas.filter(temForaDaEducacao).length, [linhas])
+  const totalCpfVazioInvalido = useMemo(
+    () => linhas.filter((l) => l.situacaoCpf === 'VAZIO' || l.situacaoCpf === 'INVALIDO').length,
+    [linhas],
+  )
 
   const linhasFiltradas = useMemo(() => {
     if (filtro === 'excecoes') return linhas.filter((l) => l.temExcecao)
+    if (filtro === 'cpf_vazio_invalido')
+      return linhas.filter((l) => l.situacaoCpf === 'VAZIO' || l.situacaoCpf === 'INVALIDO')
     if (filtro === 'fora_educacao') return linhas.filter(temForaDaEducacao)
     return linhas
   }, [linhas, filtro])
@@ -85,6 +102,9 @@ export function PreviaImportacaoTabela({
             <option value="todos">Todos ({linhas.length})</option>
             <option value="excecoes">Só exceções ({totalExcecoes})</option>
             <option value="fora_educacao">Só fora da educação ({totalForaEducacao})</option>
+            <option value="cpf_vazio_invalido">
+              Só CPF vazio/inválido ({totalCpfVazioInvalido})
+            </option>
           </select>
         </div>
         <div className="space-y-1.5">
@@ -140,18 +160,29 @@ export function PreviaImportacaoTabela({
             {linhasPagina.map((l) => {
               const conflitos = conflitosCpfPorLinha?.get(l.linha)
               const temConflitoCpf = !!conflitos && conflitos.size > 0
+              const rotuloCpf = ROTULO_SITUACAO_CPF[l.situacaoCpf]
+              const cpfInvalido = l.situacaoCpf === 'INVALIDO'
+              const linhaVermelha = cpfInvalido || temConflitoCpf
+              const classeLinha = linhaVermelha
+                ? 'border-t border-red-200 align-top bg-red-50/60'
+                : l.situacaoCpf === 'VAZIO'
+                  ? 'border-t border-amber-200 align-top bg-amber-50/40'
+                  : 'border-t border-slate-100 align-top'
               return (
-                <tr
-                  key={l._chave}
-                  className={
-                    temConflitoCpf
-                      ? 'border-t border-red-200 align-top bg-red-50/60'
-                      : 'border-t border-slate-100 align-top'
-                  }
-                >
+                <tr key={l._chave} className={classeLinha}>
                   <td className="px-3 py-1.5 text-slate-500">{l.linha}</td>
                   <td className="px-3 py-1.5 text-slate-800">
                     {l.nome || '—'}
+                    {rotuloCpf && (
+                      <div className="mt-0.5">
+                        <Badge
+                          variant="outline"
+                          className={COR_SITUACAO_CPF[l.situacaoCpf as 'VAZIO' | 'INVALIDO']}
+                        >
+                          {rotuloCpf}
+                        </Badge>
+                      </div>
+                    )}
                     {temConflitoCpf && (
                       <div className="mt-0.5 flex flex-col items-start gap-0.5">
                         {[...conflitos].map((tipo) => (
