@@ -36,7 +36,7 @@ import {
   PreviaImportacao,
   ResultadoImportacao,
 } from '@/services/profissionais-importacao'
-import { ROTULOS_CLASSIFICACAO } from '@/services/profissionais-importacao-parser'
+import { PreviaImportacaoTabela } from '@/components/PreviaImportacaoTabela'
 
 interface LoteImportacao {
   id: string
@@ -62,13 +62,6 @@ interface ExcecaoImportacao {
   motivo: string
   resolvido: boolean
   especialidade_nome_corrigida: string | null
-}
-
-const corClassificacao: Record<string, string> = {
-  INVALIDO_EXCECAO: 'bg-red-50 text-red-700 border-red-200',
-  FORA_DA_EDUCACAO: 'bg-amber-50 text-amber-700 border-amber-200',
-  EDUCACAO_SEM_ESPECIALIDADE: 'bg-sky-50 text-sky-700 border-sky-200',
-  EDUCACAO_COM_ESPECIALIDADE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
 }
 
 export default function ImportacaoProfissionais() {
@@ -290,64 +283,8 @@ export default function ImportacaoProfissionais() {
               CRIAR/ATUALIZAR: a decisão é feita no servidor por e-mail (nunca duplica).
             </p>
 
-            {/* Tabela de linhas */}
-            <div className="rounded-lg border border-slate-200 overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr>
-                    <th className="px-3 py-2 text-left font-semibold">Linha</th>
-                    <th className="px-3 py-2 text-left font-semibold">Nome</th>
-                    <th className="px-3 py-2 text-left font-semibold">E-mail</th>
-                    <th className="px-3 py-2 text-left font-semibold">Unidade</th>
-                    <th className="px-3 py-2 text-left font-semibold">Formações / Especialidade</th>
-                    <th className="px-3 py-2 text-left font-semibold">Exceção</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {previa.linhas.slice(0, 50).map((l) => (
-                    <tr key={l._chave} className="border-t border-slate-100 align-top">
-                      <td className="px-3 py-1.5 text-slate-500">{l.linha}</td>
-                      <td className="px-3 py-1.5 text-slate-800">{l.nome || '—'}</td>
-                      <td className="px-3 py-1.5 text-slate-600">{l.email || '—'}</td>
-                      <td className="px-3 py-1.5 text-slate-600">{l.unidade_nome || '—'}</td>
-                      <td className="px-3 py-1.5 space-y-1">
-                        {l.formacoes.length === 0 && <span className="text-slate-400">—</span>}
-                        {l.formacoes.map((f, idx) => (
-                          <div key={idx} className="flex items-center gap-1.5 flex-wrap">
-                            <Badge
-                              variant="outline"
-                              className={`text-[10px] ${corClassificacao[f.classificacao] ?? ''}`}
-                            >
-                              {ROTULOS_CLASSIFICACAO[f.classificacao]}
-                            </Badge>
-                            <span className="text-slate-700">{f.titulo}</span>
-                            {f.especialidade && (
-                              <Badge variant="outline" className="text-[10px] bg-primary/5">
-                                → {f.especialidade}
-                              </Badge>
-                            )}
-                          </div>
-                        ))}
-                      </td>
-                      <td className="px-3 py-1.5">
-                        {l.temExcecao ? (
-                          <Badge variant="outline" className="text-[10px] bg-red-50 text-red-700">
-                            Sim
-                          </Badge>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {previa.linhas.length > 50 && (
-              <p className="text-xs text-slate-500">
-                Mostrando as primeiras 50 linhas de {previa.linhas.length} profissionais agrupados.
-              </p>
-            )}
+            {/* Tabela de linhas, com filtro por categoria e paginação */}
+            <PreviaImportacaoTabela linhas={previa.linhas} />
 
             {podeEditar && (
               <div className="flex gap-2 flex-wrap">

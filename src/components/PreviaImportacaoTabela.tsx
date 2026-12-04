@@ -1,0 +1,182 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Label } from '@/components/ui/label'
+import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
+import type { LinhaPreviaImportacao } from '@/services/profissionais-importacao'
+import { ROTULOS_CLASSIFICACAO } from '@/services/profissionais-importacao-parser'
+
+type FiltroCategoria = 'todos' | 'excecoes' | 'fora_educacao'
+
+const OPCOES_ITENS_POR_PAGINA = [10, 50, 100] as const
+
+const corClassificacao: Record<string, string> = {
+  INVALIDO_EXCECAO: 'bg-red-50 text-red-700 border-red-200',
+  FORA_DA_EDUCACAO: 'bg-amber-50 text-amber-700 border-amber-200',
+  EDUCACAO_SEM_ESPECIALIDADE: 'bg-sky-50 text-sky-700 border-sky-200',
+  EDUCACAO_COM_ESPECIALIDADE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+}
+
+/** Linha com pelo menos uma formação classificada como fora da educação. */
+const temForaDaEducacao = (l: LinhaPreviaImportacao) =>
+  l.formacoes.some((f) => f.classificacao === 'FORA_DA_EDUCACAO')
+
+interface PreviaImportacaoTabelaProps {
+  linhas: LinhaPreviaImportacao[]
+}
+
+/**
+ * Tabela da pré-visualização da importação de profissionais, com filtro por
+ * categoria e paginação. É só visualização: não altera a prévia nem a gravação.
+ */
+export function PreviaImportacaoTabela({ linhas }: PreviaImportacaoTabelaProps) {
+  const [filtro, setFiltro] = useState<FiltroCategoria>('todos')
+  const [pagina, setPagina] = useState(1)
+  const [itensPorPagina, setItensPorPagina] = useState<number>(ITENS_POR_PAGINA_PADRAO)
+
+  // Nova prévia: volta para a primeira página.
+  useEffect(() => {
+    setPagina(1)
+  }, [linhas])
+
+  const totalExcecoes = useMemo(() => linhas.filter((l) => l.temExcecao).length, [linhas])
+  const totalForaEducacao = useMemo(() => linhas.filter(temForaDaEducacao).length, [linhas])
+
+  const linhasFiltradas = useMemo(() => {
+    if (filtro === 'excecoes') return linhas.filter((l) => l.temExcecao)
+    if (filtro === 'fora_educacao') return linhas.filter(temForaDaEducacao)
+    return linhas
+  }, [linhas, filtro])
+
+  const totalPaginas = Math.max(1, Math.ceil(linhasFiltradas.length / itensPorPagina))
+  const paginaValida = Math.min(Math.max(1, pagina), totalPaginas)
+  const inicio = (paginaValida - 1) * itensPorPagina
+  const linhasPagina = linhasFiltradas.slice(inicio, inicio + itensPorPagina)
+
+  const mudarFiltro = (valor: FiltroCategoria) => {
+    setFiltro(valor)
+    setPagina(1)
+  }
+
+  const mudarItensPorPagina = (valor: number) => {
+    setItensPorPagina(valor)
+    setPagina(1)
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="previa-filtro-categoria">Categoria</Label>
+          <select
+            id="previa-filtro-categoria"
+            value={filtro}
+            onChange={(e) => mudarFiltro(e.target.value as FiltroCategoria)}
+            className="flex h-9 min-w-[220px] rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <option value="todos">Todos ({linhas.length})</option>
+            <option value="excecoes">Só exceções ({totalExcecoes})</option>
+            <option value="fora_educacao">Só fora da educação ({totalForaEducacao})</option>
+          </select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="previa-itens-por-pagina">Linhas por página</Label>
+          <select
+            id="previa-itens-por-pagina"
+            value={itensPorPagina}
+            onChange={(e) => mudarItensPorPagina(Number(e.target.value))}
+            className="flex h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            {OPCOES_ITENS_POR_PAGINA.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-slate-200 overflow-x-auto">
+        <table className="w-full text-xs">
+          <caption className="sr-only">Linhas da pré-visualização da importação</caption>
+          <thead className="bg-slate-50 text-slate-600">
+            <tr>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
+                Linha
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
+                Nome
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
+                E-mail
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
+                Unidade
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
+                Formações / Especialidade
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
+                Exceção
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {linhasPagina.length === 0 && (
+              <tr className="border-t border-slate-100">
+                <td colSpan={6} className="px-3 py-4 text-center text-slate-500">
+                  Nenhuma linha nesta categoria.
+                </td>
+              </tr>
+            )}
+            {linhasPagina.map((l) => (
+              <tr key={l._chave} className="border-t border-slate-100 align-top">
+                <td className="px-3 py-1.5 text-slate-500">{l.linha}</td>
+                <td className="px-3 py-1.5 text-slate-800">{l.nome || '—'}</td>
+                <td className="px-3 py-1.5 text-slate-600">{l.email || '—'}</td>
+                <td className="px-3 py-1.5 text-slate-600">{l.unidade_nome || '—'}</td>
+                <td className="px-3 py-1.5 space-y-1">
+                  {l.formacoes.length === 0 && <span className="text-slate-400">—</span>}
+                  {l.formacoes.map((f, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5 flex-wrap">
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] ${corClassificacao[f.classificacao] ?? ''}`}
+                      >
+                        {ROTULOS_CLASSIFICACAO[f.classificacao]}
+                      </Badge>
+                      <span className="text-slate-700">{f.titulo}</span>
+                      {f.especialidade && (
+                        <Badge variant="outline" className="text-[10px] bg-primary/5">
+                          → {f.especialidade}
+                        </Badge>
+                      )}
+                    </div>
+                  ))}
+                </td>
+                <td className="px-3 py-1.5">
+                  {l.temExcecao ? (
+                    <Badge variant="outline" className="text-[10px] bg-red-50 text-red-700">
+                      Sim
+                    </Badge>
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <PaginacaoTabela
+        paginaAtual={paginaValida}
+        totalRegistros={linhasFiltradas.length}
+        itensPorPagina={itensPorPagina}
+        onMudarPagina={setPagina}
+        rotuloItens="linhas"
+      />
+    </div>
+  )
+}
+
+export default PreviaImportacaoTabela
