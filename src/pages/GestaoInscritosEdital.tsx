@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
-import BotaoAjudaModulo from '@/components/BotaoAjudaModulo'
+import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
 import PaginacaoTabela, { ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
 import {
   PROCESSOS_OCUPACAO,
@@ -507,10 +507,10 @@ export default function GestaoInscritosEdital() {
               <div className="p-4">
                 <PaginacaoTabela
                   paginaAtual={paginaAtual}
-                  totalPaginas={totalPaginas}
-                  totalItens={filtradas.length}
+                  totalRegistros={filtradas.length}
                   itensPorPagina={ITENS_POR_PAGINA_PADRAO}
-                  onPageChange={setPagina}
+                  onMudarPagina={setPagina}
+                  rotuloItens="inscrições"
                 />
               </div>
             </>
@@ -668,7 +668,7 @@ export default function GestaoInscritosEdital() {
                           className="text-primary underline"
                           onClick={() => void abrirAnexo(a)}
                         >
-                          {a.nome_arquivo ?? ROTULOS_ANEXO_OCUPACAO[a.tipo_anexo] ?? a.tipo_anexo}
+                          {a.nome ?? ROTULOS_ANEXO_OCUPACAO[a.tipo] ?? a.tipo}
                         </button>
                       </li>
                     ))}

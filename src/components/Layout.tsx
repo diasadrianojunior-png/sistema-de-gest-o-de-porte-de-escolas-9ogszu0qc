@@ -38,7 +38,6 @@ import {
   Table2,
   CalendarClock,
   PenLine,
-  UserCog,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
