@@ -21,7 +21,13 @@ import {
 } from './profissionais-importacao-parser'
 // Validação do dígito verificador reutilizada do cadastro (mesma regra do
 // cadastro manual — nunca uma segunda versão divergente).
-import { formatarCpf, normalizarCpf, validarDigitosVerificadoresCpf } from './profissionais'
+import {
+  formatarCpf,
+  normalizarCpf,
+  normalizarTelefone,
+  validarDigitosVerificadoresCpf,
+} from './profissionais'
+import type { Genero, Etnia, EstadoCivil } from '@/types/gestao-escolar'
 
 const URL_SHEETJS_CDN = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
 
@@ -73,6 +79,24 @@ export interface LinhaProfissionalXlsx {
   data_nascimento: string | null
   /** Nascimento preenchido na planilha mas ilegível (sinalizado na prévia). */
   nascimentoIlegivel: boolean
+  /** Nome cru do Gênero na planilha; '' quando a coluna está ausente ou vazia. */
+  genero_nome: string
+  /** Nome cru da Etnia na planilha; '' quando a coluna está ausente ou vazia. */
+  etnia_nome: string
+  /** Nome cru do Estado Civil na planilha; '' quando a coluna está ausente ou vazia. */
+  estado_civil_nome: string
+  /** Telefone residencial normalizado; '' quando a coluna está ausente ou vazia. */
+  fone_residencial: string
+  /** Telefone celular normalizado; '' quando a coluna está ausente ou vazia. */
+  fone_celular: string
+  /** Telefone de recados normalizado; '' quando a coluna está ausente ou vazia. */
+  fone_recado: string
+  /** Gênero preenchido na planilha mas não resolvido no catálogo (sinalizado na prévia). */
+  generoNaoEncontrado: boolean
+  /** Etnia preenchida na planilha mas não resolvida no catálogo (sinalizado na prévia). */
+  etniaNaoEncontrada: boolean
+  /** Estado Civil preenchido na planilha mas não resolvido no catálogo (sinalizado na prévia). */
+  estadoCivilNaoEncontrado: boolean
 }
 
 export interface FormacaoPrevia {
@@ -178,6 +202,12 @@ export interface LinhaPreviaImportacao extends LinhaProfissionalXlsx {
    * - OK: CPF válido ou ausente tratado em VAZIO.
    */
   situacaoCpf: SituacaoCpfLinha
+  /** Id do Gênero resolvido na prévia (catálogo generos); null quando vazio ou não resolvido. */
+  genero_resolvido_id: string | null
+  /** Id da Etnia resolvida na prévia (catálogo etnias); null quando vazio ou não resolvido. */
+  etnia_resolvida_id: string | null
+  /** Id do Estado Civil resolvido na prévia (catálogo estados_civis); null quando vazio/não resolvido. */
+  estado_civil_resolvido_id: string | null
 }
 
 /** Classifica o CPF da linha: vazio (permitido) × inválido (recusa) × OK. */
@@ -210,6 +240,18 @@ export interface PreviaImportacao {
   matriculasSemData: number
   /** Linhas com Data de Nascimento preenchida mas ilegível (não recusa o lote). */
   nascimentoIlegivel: number
+  /** Linhas com Gênero preenchido mas não resolvido no catálogo. */
+  generoNaoEncontrado: number
+  /** Linhas com Etnia preenchida mas não resolvida no catálogo. */
+  etniaNaoEncontrada: number
+  /** Linhas com Estado Civil preenchido mas não resolvido no catálogo. */
+  estadoCivilNaoEncontrado: number
+  /** Valores de Gênero preenchidos na planilha sem casamento no catálogo (não repetidos). */
+  generosNaoEncontrados: string[]
+  /** Valores de Etnia preenchidos na planilha sem casamento no catálogo (não repetidos). */
+  etniasNaoEncontradas: string[]
+  /** Valores de Estado Civil preenchidos na planilha sem casamento no catálogo (não repetidos). */
+  estadosCivisNaoEncontrados: string[]
   titulosNormalizados: Array<{
     original: string
     titulo: string
@@ -272,6 +314,12 @@ export const CAMPO = {
   PERIODO_FIXACAO: 'periodo',
   MATRICULA: 'matricula',
   DATA_ADMISSAO: 'dataAdmissao',
+  GENERO: 'genero',
+  ETNIA: 'etnia',
+  ESTADO_CIVIL: 'estadoCivil',
+  FONE_RESIDENCIAL: 'foneResidencial',
+  FONE_CELULAR: 'foneCelular',
+  FONE_RECADO: 'foneRecado',
   NASCIMENTO: 'nascimento',
 } as const
 /** Um dos campos casáveis pelo cabeçalho. */
@@ -315,6 +363,15 @@ const NOMES_CAMPO: Record<CampoColuna, string[]> = {
     'dt nasc',
     'nasc',
   ],
+  // Informações complementares: a planilha traz o NOME do valor do catálogo
+  // ("Masculino", "Parda", "Solteiro(a)") e os telefones em texto livre.
+  // FONE_RECADO é o singular do cabeçalho real; "fone recados" (plural) também casa.
+  genero: ['genero', 'gênero'],
+  etnia: ['etnia'],
+  estadoCivil: ['estado civil', 'est civil', 'estado civil profissional'],
+  foneResidencial: ['fone residencial', 'telefone residencial', 'fone resid'],
+  foneCelular: ['fone celular', 'telefone celular', 'celular'],
+  foneRecado: ['fone recado', 'fone recados', 'telefone recado', 'telefone recados', 'recado'],
 }
 
 /**
@@ -337,6 +394,12 @@ const CONTAINS_CAMPO: Array<{ campo: CampoColuna; termo: string }> = [
   { campo: CAMPO.CPF, termo: 'cpf' },
   { campo: CAMPO.EMAIL, termo: 'email' },
   { campo: CAMPO.CARGOS, termo: 'cargo' },
+  { campo: CAMPO.FONE_RECADO, termo: 'recado' },
+  { campo: CAMPO.FONE_CELULAR, termo: 'celular' },
+  { campo: CAMPO.FONE_RESIDENCIAL, termo: 'residencial' },
+  { campo: CAMPO.ESTADO_CIVIL, termo: 'civil' },
+  { campo: CAMPO.ETNIA, termo: 'etnia' },
+  { campo: CAMPO.GENERO, termo: 'genero' },
   { campo: CAMPO.UNIDADE, termo: 'unidade' },
 ]
 
@@ -354,6 +417,12 @@ export const MENSAGENS_CAMPO_VIA_CONTAINS: Record<CampoColuna, string> = {
   matricula: 'Coluna de matrícula não reconhecida',
   dataAdmissao: 'Coluna de admissão/ingresso não reconhecida',
   nascimento: 'Coluna de nascimento não reconhecida',
+  genero: 'Coluna de gênero não reconhecida',
+  etnia: 'Coluna de etnia não reconhecida',
+  estadoCivil: 'Coluna de estado civil não reconhecida',
+  foneResidencial: 'Coluna de telefone residencial não reconhecida',
+  foneCelular: 'Coluna de telefone celular não reconhecida',
+  foneRecado: 'Coluna de telefone de recado(s) não reconhecida',
 }
 
 /** Localiza pelo nome da coluna, tolerando acento, caixa, "_", "-", "." e espaço. */
@@ -404,6 +473,12 @@ export interface ColunasResolvidas {
   matriculas: string[]
   datasMatriculas: string[]
   nascimento?: string
+  genero?: string
+  etnia?: string
+  estadoCivil?: string
+  foneResidencial?: string
+  foneCelular?: string
+  foneRecado?: string
 }
 
 /**
@@ -424,6 +499,15 @@ export function resolverColunas(row: Record<string, unknown>): ColunasResolvidas
   // antes de matrícula, para uma coluna de data não ser comida pela de matrícula).
   return {
     nascimento: pegar(CAMPO.NASCIMENTO),
+    // Informações complementares: recados ANTES de residencial/celular ("Fone
+    // de Recados" não pode ser comida pelo termo genérico de telefone); estado
+    // civil antes dos telefones. Nenhum colide com as colunas existentes.
+    foneRecado: pegar(CAMPO.FONE_RECADO),
+    foneResidencial: pegar(CAMPO.FONE_RESIDENCIAL),
+    foneCelular: pegar(CAMPO.FONE_CELULAR),
+    estadoCivil: pegar(CAMPO.ESTADO_CIVIL),
+    etnia: pegar(CAMPO.ETNIA),
+    genero: pegar(CAMPO.GENERO),
     datasMatriculas: Object.keys(mapa).length ? coletarDatasAdmissao(mapa, usadas) : [],
     nome: pegar(CAMPO.NOME),
     email: pegar(CAMPO.EMAIL),
@@ -549,7 +633,35 @@ function pegarValor(
  * - agrupa as 1.453 linhas por e-mail (o mesmo profissional pode repetir
  *   por ter mais de uma matrícula/cargo — formações são acumuladas)
  */
-export async function previaImportacaoProfissionais(arquivo: File): Promise<PreviaImportacao> {
+export function normalizarNomeCatalogo(valor: string): string {
+  return normalizarChaveColuna(valor)
+}
+
+export interface CatalogosImportacao {
+  generos: Genero[]
+  etnias: Etnia[]
+  estadosCivis: EstadoCivil[]
+}
+
+export async function carregarCatalogosImportacao(): Promise<CatalogosImportacao> {
+  const [generos, etnias, estadosCivis] = await Promise.all([
+    supabase.from('generos').select('id, nome').order('nome'),
+    supabase.from('etnias').select('id, nome').order('nome'),
+    supabase.from('estados_civis').select('id, nome').order('nome'),
+  ])
+  const erro = [generos.error, etnias.error, estadosCivis.error].find(Boolean)
+  if (erro) throw erro
+  return {
+    generos: (generos.data ?? []) as Genero[],
+    etnias: (etnias.data ?? []) as Etnia[],
+    estadosCivis: (estadosCivis.data ?? []) as EstadoCivil[],
+  }
+}
+
+export async function previaImportacaoProfissionais(
+  arquivo: File,
+  catalogos?: CatalogosImportacao,
+): Promise<PreviaImportacao> {
   const XLSX = await carregarSheetJS()
   const buffer = await arquivo.arrayBuffer()
   const wb = XLSX.read(buffer, { type: 'array' })
@@ -558,6 +670,7 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
   if (!nomeAba) throw new Error('O arquivo não possui aba de profissionais.')
   const sheet = wb.Sheets[nomeAba]
   const json: Array<Record<string, unknown>> = XLSX.utils.sheet_to_json(sheet, { defval: null })
+  const cat = catalogos ?? (await carregarCatalogosImportacao())
 
   const linhasAgrupadas = new Map<string, LinhaProfissionalXlsx & { _chave: string }>()
 
@@ -595,6 +708,15 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     while (celulas.length < 3) celulas.push('')
     const statusLido = normalizarStatusPlanilha(valor(colunas.status))
     const periodoLido = normalizarPeriodoFixacao(valor(colunas.periodo))
+    // Informações complementares: nomes de catálogo e telefones (texto livre).
+    const generoBruto = valor(colunas.genero)
+    const etniaBruta = valor(colunas.etnia)
+    const estadoCivilBruto = valor(colunas.estadoCivil)
+    // normalizarTelefone é a MESMA função de salvarProfissional (cadastro manual);
+    // vazio/ausente volta como '' e grava NULL (a RPC trata '').
+    const foneResidencial = normalizarTelefone(valor(colunas.foneResidencial))
+    const foneCelular = normalizarTelefone(valor(colunas.foneCelular))
+    const foneRecado = normalizarTelefone(valor(colunas.foneRecado))
     // Data de Nascimento: lida da planilha e convertida para AAAA-MM-DD com o
     // mesmo converterDataPlanilha das demais datas (dd/mm/aaaa, ISO e serial).
     const nascimentoBruto = valor(colunas.nascimento)
@@ -657,6 +779,14 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
       for (const c of cargos) if (!existente.cargos.includes(c)) existente.cargos.push(c)
       for (const s of codigosSama)
         if (!existente.codigos_sama.includes(s)) existente.codigos_sama.push(s)
+      if (generoBruto && !existente.genero_nome) existente.genero_nome = generoBruto
+      if (etniaBruta && !existente.etnia_nome) existente.etnia_nome = etniaBruta
+      if (estadoCivilBruto && !existente.estado_civil_nome)
+        existente.estado_civil_nome = estadoCivilBruto
+      if (foneResidencial && !existente.fone_residencial)
+        existente.fone_residencial = foneResidencial
+      if (foneCelular && !existente.fone_celular) existente.fone_celular = foneCelular
+      if (foneRecado && !existente.fone_recado) existente.fone_recado = foneRecado
       if (unidade && !existente.unidade_nome) existente.unidade_nome = unidade
       if (cpf && !existente.cpf) existente.cpf = cpf
       for (let k = 0; k < 3; k++) {
@@ -703,6 +833,15 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
         matriculaSemData: temMatriculaSemData,
         data_nascimento: nascimentoConvertido,
         nascimentoIlegivel: nascimentoIlegivelLinha,
+        genero_nome: generoBruto,
+        etnia_nome: etniaBruta,
+        estado_civil_nome: estadoCivilBruto,
+        fone_residencial: foneResidencial,
+        fone_celular: foneCelular,
+        fone_recado: foneRecado,
+        generoNaoEncontrado: false,
+        etniaNaoEncontrada: false,
+        estadoCivilNaoEncontrado: false,
       })
     }
   }
@@ -721,6 +860,12 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
   let periodoForaCatalogo = 0
   let matriculasSemData = 0
   let nascimentoIlegivel = 0
+  let generoNaoEncontradoCount = 0
+  let etniaNaoEncontradaCount = 0
+  let estadoCivilNaoEncontradoCount = 0
+  const generosNaoEncontrados = new Set<string>()
+  const etniasNaoEncontradas = new Set<string>()
+  const estadosCivisNaoEncontrados = new Set<string>()
   const especializacoesNovas = new Set<string>()
 
   for (const grp of linhasAgrupadas.values()) {
@@ -765,6 +910,25 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     } else {
       ignorados++
     }
+    // Informações complementares: resolve o NOME do catálogo para a entidade
+    // (casamento normalizado igual ao da tela de Profissionais), marca o que
+    // não casou para o usuário decidir (criar o valor ou corrigir a planilha).
+    // Nada aqui bloqueia o lote — campo vazio segue como ''/NULL.
+    const genero = cat.generos.find(
+      (g) => normalizarNomeCatalogo(g.nome) === normalizarNomeCatalogo(grp.genero_nome),
+    )
+    const etnia = cat.etnias.find(
+      (e) => normalizarNomeCatalogo(e.nome) === normalizarNomeCatalogo(grp.etnia_nome),
+    )
+    const estadoCivil = cat.estadosCivis.find(
+      (ec) => normalizarNomeCatalogo(ec.nome) === normalizarNomeCatalogo(grp.estado_civil_nome),
+    )
+    const generoNaoEncontrado = !genero && !!grp.genero_nome.trim()
+    const etniaNaoEncontrada = !etnia && !!grp.etnia_nome.trim()
+    const estadoCivilNaoEncontrado = !estadoCivil && !!grp.estado_civil_nome.trim()
+    if (generoNaoEncontrado) generosNaoEncontrados.add(grp.genero_nome.trim())
+    if (etniaNaoEncontrada) etniasNaoEncontradas.add(grp.etnia_nome.trim())
+    if (estadoCivilNaoEncontrado) estadosCivisNaoEncontrados.add(grp.estado_civil_nome.trim())
     linhas.push({
       ...grp,
       acao,
@@ -772,7 +936,16 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
       temEspecialidadeAtribuida: temEspecialidade,
       temExcecao,
       situacaoCpf: situacaoCpfDaLinha(grp.cpf),
+      genero_resolvido_id: genero?.id ?? null,
+      etnia_resolvida_id: etnia?.id ?? null,
+      estado_civil_resolvido_id: estadoCivil?.id ?? null,
+      generoNaoEncontrado,
+      etniaNaoEncontrada,
+      estadoCivilNaoEncontrado,
     })
+    if (generoNaoEncontrado) generoNaoEncontradoCount++
+    if (etniaNaoEncontrada) etniaNaoEncontradaCount++
+    if (estadoCivilNaoEncontrado) estadoCivilNaoEncontradoCount++
     if (temEspecialidade) comEspecialidadeAtribuida++
     if (linhas[linhas.length - 1].situacaoCpf === 'VAZIO') semCpf++
     else if (linhas[linhas.length - 1].situacaoCpf === 'INVALIDO') cpfInvalido++
@@ -803,6 +976,14 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     periodoForaCatalogo,
     matriculasSemData,
     nascimentoIlegivel,
+    generoNaoEncontrado: generoNaoEncontradoCount,
+    etniaNaoEncontrada: etniaNaoEncontradaCount,
+    estadoCivilNaoEncontrado: estadoCivilNaoEncontradoCount,
+    generosNaoEncontrados: [...generosNaoEncontrados].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    etniasNaoEncontradas: [...etniasNaoEncontradas].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    estadosCivisNaoEncontrados: [...estadosCivisNaoEncontrados].sort((a, b) =>
+      a.localeCompare(b, 'pt-BR'),
+    ),
     especializacoesNovas: [...especializacoesNovas].sort((a, b) => a.localeCompare(b, 'pt-BR')),
     titulosNormalizados: titulosNormalizados.slice(0, 30),
     linhas,
@@ -894,6 +1075,15 @@ export async function gravarImportacaoProfissionais(
     // Data de nascimento ('AAAA-MM-DD' ou vazio) — a RPC grava no INSERT e,
     // no caminho de atualização, só preenche quando o campo está vazio.
     data_nascimento: l.data_nascimento ?? '',
+    // Informações complementares: ids resolvidos na prévia contra o catálogo
+    // carregado do banco (nunca um id que não veio de lá) e telefones
+    // normalizados no parser ('' = vazio/ausente → NULL na RPC).
+    genero_id: l.genero_resolvido_id,
+    etnia_id: l.etnia_resolvida_id,
+    estado_civil_id: l.estado_civil_resolvido_id,
+    fone_residencial: l.fone_residencial,
+    fone_celular: l.fone_celular,
+    fone_recados: l.fone_recado,
     formacoes: l.formacoes
       .filter((f) => f.classificacao !== 'INVALIDO_EXCECAO')
       .map((f) => ({
