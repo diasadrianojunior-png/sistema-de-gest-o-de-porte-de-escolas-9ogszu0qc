@@ -131,9 +131,7 @@ export const avaliarGravacaoLinha = (
   )
   const comFuncaoResolvida = linha.funcaoId !== null || !!linha.funcaoResolvida
   const gravavel =
-    !!linha.unidadeResolvidaNome &&
-    !cargoPendente &&
-    (linha.cargoId !== null || comFuncaoResolvida)
+    !!linha.unidadeResolvidaNome && !cargoPendente && (linha.cargoId !== null || comFuncaoResolvida)
   return {
     gravavel,
     aberta: gravavel && linha.statusResultante === 'ABERTA',

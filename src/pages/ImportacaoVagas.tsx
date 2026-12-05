@@ -53,7 +53,9 @@ import {
   type LinhaPreviaVagas,
 } from '@/services/vagas-importacao'
 import PainelExcecoesVagas, {
+  aplicarDecisoesEmLinha,
   avaliarGravacaoLinha,
+  chaveDecisao,
   contarSemResolucaoPossivel,
 } from '@/components/PainelExcecoesVagas'
 
@@ -680,8 +682,8 @@ const ImportacaoVagas = () => {
               resolvida — preencher depois no cadastro da vaga);
             </li>
             <li>
-              <strong>{avaliacao.naoGravadas}</strong> linha(s) NÃO serão gravadas neste lote
-              (cargo ou escola sem resolução) e ficarão nas exceções para reimportação.
+              <strong>{avaliacao.naoGravadas}</strong> linha(s) NÃO serão gravadas neste lote (cargo
+              ou escola sem resolução) e ficarão nas exceções para reimportação.
             </li>
           </ul>
           <DialogFooter>
