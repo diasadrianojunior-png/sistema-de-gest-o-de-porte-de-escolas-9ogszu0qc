@@ -209,7 +209,7 @@ BEGIN
         v_periodo,
         v_matriculas,
         v_admissoes
-      ) RETURNING id INTO v_prof_idéro_id;
+      ) RETURNING id INTO v_prof_id;
       v_novos := v_novos + 1;
 
       INSERT INTO public.importacoes_profissionais_itens (importacao_lote_id, profissional_id, criado)
