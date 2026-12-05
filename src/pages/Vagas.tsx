@@ -577,7 +577,11 @@ export const VagasPage: React.FC = () => {
     setVagaSelecionada(null)
     setFormIdentificacao('(Gerada automaticamente ao salvar — ex.: VAG-0001 / VAGP-0001)')
     setFormAnoLetivo(anoLetivo)
-    setFormUnidadeId(unidadeSelecionadaId || (escolas[0]?.id ?? ''))
+    // 'TODAS'/'TODOS' do filtro global NÃO são unidades reais: abrem o modal com o
+    // campo vazio (placeholder visível) para obrigar a escolha explícita.
+    const unidadeSemFiltroEspecifico =
+      !unidadeSelecionadaId || unidadeSelecionadaId === 'TODAS' || unidadeSelecionadaId === 'TODOS'
+    setFormUnidadeId(unidadeSemFiltroEspecifico ? '' : unidadeSelecionadaId)
     setFormTipoVinculo('FUNCAO')
     setFormCargoId('')
     setFormFuncaoId(funcoesGerais[0]?.id ?? '')
@@ -593,10 +597,7 @@ export const VagasPage: React.FC = () => {
     setExibindoAlertaConsistencia(false)
     setModalFormularioAberto(true)
     if (formAnoLetivo) {
-      const unidadeInicial =
-        unidadeSelecionadaId !== 'TODAS' && unidadeSelecionadaId !== 'TODOS'
-          ? unidadeSelecionadaId
-          : escolas[0]?.id || ''
+      const unidadeInicial = unidadeSemFiltroEspecifico ? '' : unidadeSelecionadaId
       if (unidadeInicial) {
         ultimoParUnidadeAnoRef.current = `${unidadeInicial}|${formAnoLetivo}`
         carregarTurmasFormulario(unidadeInicial, formAnoLetivo)
@@ -661,7 +662,7 @@ export const VagasPage: React.FC = () => {
       return
     }
 
-    if (!formUnidadeId) {
+    if (!formUnidadeId || formUnidadeId === 'TODAS' || formUnidadeId === 'TODOS') {
       toast({
         title: 'Unidade Escolar obrigatória',
         description: 'Selecione uma Unidade Escolar válida para a vaga.',
