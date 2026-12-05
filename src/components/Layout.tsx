@@ -38,6 +38,7 @@ import {
   Table2,
   CalendarClock,
   PenLine,
+  VenusAndMars,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -132,6 +133,7 @@ export default function Layout() {
   const isEtapasActive = location.pathname === '/cadastros-apoio/etapas'
   const isAnosSeriesActive = location.pathname === '/cadastros-apoio/anos-series'
   const isEspecializacoesActive = location.pathname === '/cadastros-apoio/especializacoes'
+  const isGeneroActive = location.pathname === '/cadastros-apoio/genero'
   const isApoioActive =
     location.pathname.startsWith('/cadastros-apoio') && !isConfigRhActive && !isVagasActive
 
@@ -170,6 +172,7 @@ export default function Layout() {
   const canViewEtapas = canView('etapas')
   const canViewAnosSeries = canView('anos_series')
   const canViewEspecializacoes = canView('especializacoes')
+  const canViewGenero = canView('genero')
   const canViewConfigRh = canView('configuracao_rh')
   const canViewVagas = canView('vagas')
   const canViewGeraListaVagasAbertas = canView('gera_lista_vagas_abertas')
@@ -205,7 +208,12 @@ export default function Layout() {
     canViewDistribuicao ||
     canViewEditaisMovimentacao
   const showCadastrosApoio =
-    canViewCargos || canViewFuncoes || canViewEtapas || canViewAnosSeries || canViewEspecializacoes
+    canViewCargos ||
+    canViewFuncoes ||
+    canViewEtapas ||
+    canViewAnosSeries ||
+    canViewEspecializacoes ||
+    canViewGenero
   const showAdministracao =
     canViewUsuarios ||
     canViewContasEmail ||
@@ -488,6 +496,23 @@ export default function Layout() {
                               <span>Especializações</span>
                             </NavLink>
                           )}
+
+                          {canViewGenero && (
+                            <NavLink
+                              to="/cadastros-apoio/genero"
+                              onClick={() => setApoioPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isGeneroActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <VenusAndMars
+                                className={`w-4 h-4 shrink-0 ${isGeneroActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Gênero</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -607,6 +632,24 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isEspecializacoesActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Especializações</span>
+                            </NavLink>
+                          )}
+
+                          {canViewGenero && (
+                            <NavLink
+                              to="/cadastros-apoio/genero"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Gênero"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isGeneroActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <VenusAndMars
+                                className={`w-3.5 h-3.5 shrink-0 ${isGeneroActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Gênero</span>
                             </NavLink>
                           )}
                         </div>
@@ -1870,7 +1913,9 @@ export default function Layout() {
                           ? 'Funções'
                           : isEspecializacoesActive
                             ? 'Especializações'
-                            : 'Cargos'}
+                            : isGeneroActive
+                              ? 'Gênero'
+                              : 'Cargos'}
                   </span>{' '}
                 </>
               )}

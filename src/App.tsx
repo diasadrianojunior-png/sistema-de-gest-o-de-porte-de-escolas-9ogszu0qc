@@ -12,6 +12,7 @@ import Funcoes from './pages/Funcoes'
 import Etapas from './pages/Etapas'
 import AnosSeries from './pages/AnosSeries'
 import Especializacoes from './pages/Especializacoes'
+import Genero from './pages/Genero'
 import ConfigRhNivelPage from './pages/ConfigRhNivel'
 import VagasPage from './pages/Vagas'
 import GeraListaVagasAbertas from './pages/GeraListaVagasAbertas'
@@ -278,6 +279,14 @@ const App = () => (
                 element={
                   <RouteGuard menuKey="especializacoes">
                     <Especializacoes />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/cadastros-apoio/genero"
+                element={
+                  <RouteGuard menuKey="genero">
+                    <Genero />
                   </RouteGuard>
                 }
               />

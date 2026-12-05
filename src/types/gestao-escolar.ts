@@ -80,6 +80,14 @@ export interface Especializacao {
   updated_at?: string
 }
 
+export interface Genero {
+  id: string
+  codigo?: string // GEN-0001
+  nome: string
+  created_at?: string
+  updated_at?: string
+}
+
 export interface Turma {
   id: string
   codigo?: string
@@ -691,6 +699,9 @@ export interface Profissional {
   matriculas_admissoes?: ProfissionalMatriculaAdmissao[]
   /** Status do Profissional: OBRIGATÓRIO — Fixado | PS | PSS */
   status_profissional?: string
+  /** Gênero do Profissional (Cadastro de Gênero, Cadastros de Apoio) — OPCIONAL */
+  genero_id?: string | null
+  genero?: Genero | null
   /** Arquivo(s) Comprobatório(s) de Especialidade(s): metadados dos anexos no Storage */
   arquivos_comprobatorios?: ProfissionalArquivoComprobatorio[]
   created_at?: string

@@ -229,7 +229,6 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         titulo: 'Objetivo',
         itens: [
           'Manter as especializações (especialidades) que podem ser vinculadas aos profissionais no Cadastro de Profissionais.',
-          'Último item do grupo Cadastros de Apoio.',
         ],
       },
       {
@@ -252,6 +251,46 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Pode Ver / Pode Editar pela matriz de permissões.',
           'Inclusões, alterações e exclusões são registradas na Auditoria — nas alterações, as classificações antigas e as novas são registradas.',
+        ],
+      },
+    ],
+  },
+  {
+    menuKey: 'genero',
+    titulo: 'Gênero',
+    categoria: 'Cadastros de Apoio',
+    path: '/cadastros-apoio/genero',
+    resumo:
+      'Cadastro dos gêneros dos profissionais, com identificação automática no padrão GEN-XXXX.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Manter os gêneros que podem ser vinculados aos profissionais no Cadastro de Profissionais.',
+          'Valores iniciais do sistema: Masculino (GEN-0001) e Feminino (GEN-0002).',
+        ],
+      },
+      {
+        titulo: 'Atributos',
+        itens: [
+          'Identificação: gerada automaticamente pelo sistema na gravação, sequencial no padrão GEN-0001, GEN-0002... — campo somente leitura no formulário (não é digitado).',
+          'Nome do Gênero: texto OBRIGATÓRIO — não pode ficar vazio ou só com espaços; validado no formulário e na gravação (o banco também recusa).',
+          'Nome único: não são permitidos dois gêneros com o mesmo nome.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'O gênero é selecionado no Cadastro de Profissionais (vínculo por profissional).',
+          'Exclusão com aviso de vínculo: gêneros em uso por profissionais não podem ser excluídos até que o vínculo seja removido — o sistema informa quantos profissionais estão vinculados.',
+          'A exclusão pede confirmação ao operador.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Pode Ver / Pode Editar pela matriz de permissões.',
+          'Inclusões, alterações e exclusões são registradas na Auditoria.',
         ],
       },
     ],

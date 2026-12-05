@@ -64,6 +64,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Cadastros de Apoio',
   },
   {
+    key: 'genero',
+    label: 'Gênero',
+    path: '/cadastros-apoio/genero',
+    suporta_edicao: true,
+    ordem: 5,
+    categoria: 'Cadastros de Apoio',
+  },
+  {
     key: 'unidades_escolares',
     label: 'Unidades escolares',
     path: '/cadastros-mestres',
@@ -297,6 +305,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     {
       menu_key: 'anos_series',
       menu_label: 'Ano/Série',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 5,
+    },
+    {
+      menu_key: 'genero',
+      menu_label: 'Gênero',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,
