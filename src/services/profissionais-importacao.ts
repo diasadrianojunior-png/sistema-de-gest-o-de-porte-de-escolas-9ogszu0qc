@@ -238,14 +238,294 @@ function celulaTexto(v: unknown): string {
   return String(v).trim()
 }
 
-/** Localiza pelo nome da coluna, tolerando variações de caixa/espaço. */
+/**
+ * Normaliza uma chave de coluna (cabeçalho ou nome esperado) para o casamento:
+ * - remove acentos (NFD + faixa diacrítica);
+ * - troca "_" e "-" por espaço (padrão underscore da planilha da CAME);
+ * - remove pontos ("Dt Nasc." → "dt nasc");
+ * - colapsa espaços múltiplos e corta as pontas;
+ * - caixa ignorada (minúsculas).
+ * Assim "DT_NASCIMENTO", "dt-nascimento", "Dt Nasc." e "DATA DE NASCIMENTO"
+ * todas viram o mesmo lado da comparação.
+ */
+export function normalizarChaveColuna(chave: string): string {
+  return String(chave ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[_.-]+/g, ' ')
+    .replace(/\./g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Campos que o parser casa pelo cabeçalho (chave da resolução de colunas). */
+export const CAMPO = {
+  NOME: 'nome',
+  EMAIL: 'email',
+  UNIDADE: 'unidade',
+  CPF: 'cpf',
+  CARGOS: 'cargos',
+  CODIGO_SAMA: 'codigoSama',
+  ESPECIALIDADE: 'especialidade',
+  STATUS: 'status',
+  PERIODO_FIXACAO: 'periodo',
+  MATRICULA: 'matricula',
+  DATA_ADMISSAO: 'dataAdmissao',
+  NASCIMENTO: 'nascimento',
+} as const
+/** Um dos campos casáveis pelo cabeçalho. */
+export type CampoColuna = (typeof CAMPO)[keyof typeof CAMPO]
+
+/** Nomes aceitos (exatos, via normalizador) por campo — ordem: específico → geral. */
+const NOMES_CAMPO: Record<CampoColuna, string[]> = {
+  nome: ['nome', 'nome completo', 'profissional'],
+  email: ['e-mail', 'email', 'e-mail institucional'],
+  unidade: ['unidade', 'unidade escolar', 'lotação', 'lotacao', 'escola'],
+  cpf: ['cpf'],
+  cargos: ['cargo', 'cargos'],
+  codigoSama: ['código sama', 'codigo sama', 'sama'],
+  especialidade: ['especialidade 1', 'especialidade1', 'pós 1', 'pos 1'],
+  status: ['status', 'status profissional', 'situação', 'situacao'],
+  periodo: [
+    'período de fixação',
+    'periodo de fixacao',
+    'período fixação',
+    'periodo fixacao',
+    'período',
+    'periodo',
+  ],
+  matricula: ['matrícula', 'matricula'],
+  // 'adm' cobre DT_ADM/ADM (colunas curtas reais). 'dt' fica FORA — curto demais.
+  dataAdmissao: [
+    'data de ingresso',
+    'data de admissão',
+    'data de admissao',
+    'ingresso',
+    'admissão',
+    'admissao',
+    'dt adm',
+    'adm',
+  ],
+  nascimento: [
+    'data de nascimento',
+    'data nascimento',
+    'dt nascimento',
+    'nascimento',
+    'dt nasc',
+    'nasc',
+  ],
+}
+
+/**
+ * Palavra-chave "contém" por campo (2º caminho de casamento), para cabeçalhos
+ * reais fora da lista (COD_SAMA, DT_NASC, PERIODO_FIXACAO...). Ordem de checagem
+ * no resolverColunas: específicos primeiro (NASCIMENTO antes de DATA_ADMISSAO,
+ * que compartilha o 'adm' curto; DATA_ADMISSAO antes de MATRICULA, que não
+ * colide, mas fica documentado). Usada também no aviso de não reconhecida.
+ */
+const CONTAINS_CAMPO: Array<{ campo: CampoColuna; termo: string }> = [
+  { campo: CAMPO.NASCIMENTO, termo: 'nasc' },
+  { campo: CAMPO.DATA_ADMISSAO, termo: 'admissao' },
+  { campo: CAMPO.DATA_ADMISSAO, termo: 'ingresso' },
+  { campo: CAMPO.DATA_ADMISSAO, termo: 'adm' },
+  { campo: CAMPO.CODIGO_SAMA, termo: 'sama' },
+  { campo: CAMPO.PERIODO_FIXACAO, termo: 'periodo' },
+  { campo: CAMPO.PERIODO_FIXACAO, termo: 'fixacao' },
+  { campo: CAMPO.STATUS, termo: 'status' },
+  { campo: CAMPO.MATRICULA, termo: 'matricula' },
+  { campo: CAMPO.CPF, termo: 'cpf' },
+  { campo: CAMPO.EMAIL, termo: 'email' },
+  { campo: CAMPO.CARGOS, termo: 'cargo' },
+  { campo: CAMPO.UNIDADE, termo: 'unidade' },
+]
+
+/** Mensagem por campo (aviso da prévia quando a coluna não é reconhecida). */
+export const MENSAGENS_CAMPO_VIA_CONTAINS: Record<CampoColuna, string> = {
+  nome: 'Coluna de nome não reconhecida',
+  email: 'Coluna de e-mail não reconhecida',
+  unidade: 'Coluna de unidade não reconhecida',
+  cpf: 'Coluna de CPF não reconhecida',
+  cargos: 'Coluna de cargo não reconhecida',
+  codigoSama: 'Coluna de código SAMA não reconhecida',
+  especialidade: 'Coluna de especialidade não reconhecida',
+  status: 'Coluna de status não reconhecida',
+  periodo: 'Coluna de período de fixação não reconhecida',
+  matricula: 'Coluna de matrícula não reconhecida',
+  dataAdmissao: 'Coluna de admissão/ingresso não reconhecida',
+  nascimento: 'Coluna de nascimento não reconhecida',
+}
+
+/** Localiza pelo nome da coluna, tolerando acento, caixa, "_", "-", "." e espaço. */
 function montarMapaColunas(row: Record<string, unknown>): Record<string, string> {
   const mapa: Record<string, string> = {}
   for (const key of Object.keys(row)) {
-    const limpa = key.replace(/\s+/g, '').toLowerCase()
-    mapa[limpa] = key
+    const limpa = normalizarChaveColuna(key)
+    if (limpa && mapa[limpa] === undefined) mapa[limpa] = key
   }
   return mapa
+}
+
+/**
+ * Resolve a coluna real (chave original no row) de um campo:
+ * 1. casamento EXATO entre normalizações (lista NOMES_CAMPO);
+ * 2. "contém" a palavra-chave do campo (CONTAINS_CAMPO, ordem específico → geral),
+ *    sem reusar coluna já resolvida.
+ * Retorna undefined quando nada casa.
+ */
+export function resolverColuna(
+  mapa: Record<string, string>,
+  campo: CampoColuna,
+  jaUsadas: ReadonlySet<string> = new Set<string>(),
+): string | undefined {
+  for (const nome of NOMES_CAMPO[campo]) {
+    const chave = mapa[normalizarChaveColuna(nome)]
+    if (chave !== undefined && !jaUsadas.has(chave)) return chave
+  }
+  for (const { campo: c, termo } of CONTAINS_CAMPO) {
+    if (c !== campo) continue
+    for (const key of Object.keys(mapa)) {
+      if (key.includes(termo) && !jaUsadas.has(mapa[key])) return mapa[key]
+    }
+  }
+  return undefined
+}
+
+export interface ColunasResolvidas {
+  nome?: string
+  email?: string
+  unidade?: string
+  cpf?: string
+  cargos: string[]
+  codigosSama: string[]
+  especialidades: string[]
+  status?: string
+  periodo?: string
+  matriculas: string[]
+  datasMatriculas: string[]
+  nascimento?: string
+}
+
+/**
+ * Resolve as colunas de TODOS os campos de uma vez (o mesmo normalizador para
+ * todos). Colunas de data casadas com DATA_ADMISSAO não são reusadas para
+ * NASCIMENTO (e vice-versa) — cada coluna vira um campo só.
+ */
+export function resolverColunas(row: Record<string, unknown>): ColunasResolvidas {
+  const mapa = montarMapaColunas(row)
+  const usadas = new Set<string>()
+  const pegar = (campo: CampoColuna): string | undefined => {
+    const col = resolverColuna(mapa, campo, usadas)
+    if (col === undefined) return undefined
+    usadas.add(col)
+    return col
+  }
+  // Ordem de resolução: os mais específicos primeiro (nascimento e admissão
+  // antes de matrícula, para uma coluna de data não ser comida pela de matrícula).
+  return {
+    nascimento: pegar(CAMPO.NASCIMENTO),
+    datasMatriculas: Object.keys(mapa).length ? coletarDatasAdmissao(mapa, usadas) : [],
+    nome: pegar(CAMPO.NOME),
+    email: pegar(CAMPO.EMAIL),
+    unidade: pegar(CAMPO.UNIDADE),
+    cpf: pegar(CAMPO.CPF),
+    status: pegar(CAMPO.STATUS),
+    periodo: pegar(CAMPO.PERIODO_FIXACAO),
+    codigosSama: coletarPorCampo(mapa, CAMPO.CODIGO_SAMA, usadas),
+    cargos: coletarPorCampo(mapa, CAMPO.CARGOS, usadas),
+    especialidades: coletarEspecialidades(mapa, usadas),
+    matriculas: coletarMatriculas(mapa, usadas),
+  }
+}
+
+/** Todas as colunas (não usadas) que casam com o campo, na ordem real da planilha. */
+function coletarPorCampo(
+  mapa: Record<string, string>,
+  campo: CampoColuna,
+  usadas: Set<string>,
+): string[] {
+  const achadas: string[] = []
+  for (const { campo: c, termo } of CONTAINS_CAMPO) {
+    if (c !== campo) continue
+    for (const key of Object.keys(mapa)) {
+      const col = mapa[key]
+      if ((key.includes(termo) || casarExato(key, campo)) && !usadas.has(col)) {
+        usadas.add(col)
+        achadas.push(col)
+      }
+    }
+  }
+  return achadas
+}
+
+/** Exato também conta no coletor (ex.: coluna "Cargo" não tem termo contido especial). */
+function casarExato(chaveNormalizada: string, campo: CampoColuna): boolean {
+  return NOMES_CAMPO[campo].some((n) => normalizarChaveColuna(n) === chaveNormalizada)
+}
+
+/** Colunas de especialidade (as 3 posições), na ordem 1/2/3 do cabeçalho. */
+function coletarEspecialidades(mapa: Record<string, string>, usadas: Set<string>): string[] {
+  const achadas: string[] = []
+  const nomesEsp = [
+    ...NOMES_CAMPO[CAMPO.ESPECIALIDADE].map((n) => normalizarChaveColuna(n)),
+    'especialidade 2',
+    'especialidade2',
+    'pós 2',
+    'pos 2',
+    'especialidade 3',
+    'especialidade3',
+    'pós 3',
+    'pos 3',
+  ]
+  for (const key of Object.keys(mapa)) {
+    if (usadas.has(mapa[key])) continue
+    const n = normalizarChaveColuna(key)
+    if (nomesEsp.includes(n) || (/^especialidade\s*\d$/.test(n) && !usadas.has(mapa[key]))) {
+      usadas.add(mapa[key])
+      achadas.push(mapa[key])
+    }
+  }
+  return achadas
+}
+
+/** Colunas de matrícula (excluindo as de data já resolvidas). */
+function coletarMatriculas(mapa: Record<string, string>, usadas: Set<string>): string[] {
+  const achadas: string[] = []
+  for (const key of Object.keys(mapa)) {
+    const col = mapa[key]
+    if (usadas.has(col)) continue
+    // Exato primeiro
+    if (NOMES_CAMPO[CAMPO.MATRICULA].some((n) => normalizarChaveColuna(n) === key)) {
+      usadas.add(col)
+      achadas.push(col)
+      continue
+    }
+    if (key.includes('matricula')) {
+      usadas.add(col)
+      achadas.push(col)
+    }
+  }
+  return achadas
+}
+
+/** Colunas de data de admissão/ingresso (não usadas por nascimento). */
+function coletarDatasAdmissao(mapa: Record<string, string>, usadas: Set<string>): string[] {
+  const achadas: string[] = []
+  for (const { campo: c, termo } of CONTAINS_CAMPO) {
+    if (c !== CAMPO.DATA_ADMISSAO) continue
+    for (const key of Object.keys(mapa)) {
+      const col = mapa[key]
+      if (usadas.has(col)) continue
+      // "Matrícula e Ingresso" é coluna ÚNICA de matrícula — fica para
+      // coletarMatriculas, não entra como coluna de data.
+      if (key.includes('matricula')) continue
+      if (key.includes(termo) || casarExato(key, CAMPO.DATA_ADMISSAO)) {
+        usadas.add(col)
+        achadas.push(col)
+      }
+    }
+  }
+  return achadas
 }
 
 function pegarValor(
@@ -254,7 +534,7 @@ function pegarValor(
   nomesPossiveis: string[],
 ): string {
   for (const nome of nomesPossiveis) {
-    const chave = mapa[nome.replace(/\s+/g, '').toLowerCase()]
+    const chave = mapa[normalizarChaveColuna(nome)]
     if (chave !== undefined) {
       const v = celulaTexto(row[chave])
       if (v) return v
@@ -283,20 +563,15 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
 
   for (let i = 0; i < json.length; i++) {
     const row = json[i]
-    const mapa = montarMapaColunas(row)
-    const nome = pegarValor(row, mapa, ['nome', 'nome completo', 'profissional'])
-    const email = pegarValor(row, mapa, ['e-mail', 'email', 'e-mail institucional']).toLowerCase()
-    const unidade = pegarValor(row, mapa, [
-      'unidade',
-      'unidade escolar',
-      'lotação',
-      'lotacao',
-      'escola',
-    ])
-    const cpf = pegarValor(row, mapa, ['cpf'])
+    const colunas = resolverColunas(row)
+    const valor = (col: string | undefined): string => (col ? celulaTexto(row[col]) : '')
+    const nome = valor(colunas.nome)
+    const email = valor(colunas.email).toLowerCase()
+    const unidade = valor(colunas.unidade)
+    const cpf = valor(colunas.cpf)
     const cargos: string[] = []
-    for (const c of ['cargo', 'cargos']) {
-      const v = pegarValor(row, mapa, [c])
+    for (const c of colunas.cargos) {
+      const v = valor(c)
       if (v)
         cargos.push(
           ...v
@@ -306,8 +581,8 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
         )
     }
     const codigosSama: string[] = []
-    for (const c of ['código sama', 'codigo sama', 'sama']) {
-      const v = pegarValor(row, mapa, [c])
+    for (const c of colunas.codigosSama) {
+      const v = valor(c)
       if (v)
         codigosSama.push(
           ...v
@@ -316,33 +591,13 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
             .filter(Boolean),
         )
     }
-    const celulas = [
-      pegarValor(row, mapa, ['especialidade_1', 'especialidade1', 'pós 1', 'pos 1']),
-      pegarValor(row, mapa, ['especialidade_2', 'especialidade2', 'pós 2', 'pos 2']),
-      pegarValor(row, mapa, ['especialidade_3', 'especialidade3', 'pós 3', 'pos 3']),
-    ]
-    const statusLido = normalizarStatusPlanilha(
-      pegarValor(row, mapa, ['status', 'status profissional', 'situação', 'situacao']),
-    )
-    const periodoLido = normalizarPeriodoFixacao(
-      pegarValor(row, mapa, [
-        'período de fixação',
-        'periodo de fixacao',
-        'período fixação',
-        'periodo fixacao',
-        'período',
-        'periodo',
-      ]),
-    )
+    const celulas = colunas.especialidades.map((c) => valor(c)).slice(0, 3)
+    while (celulas.length < 3) celulas.push('')
+    const statusLido = normalizarStatusPlanilha(valor(colunas.status))
+    const periodoLido = normalizarPeriodoFixacao(valor(colunas.periodo))
     // Data de Nascimento: lida da planilha e convertida para AAAA-MM-DD com o
     // mesmo converterDataPlanilha das demais datas (dd/mm/aaaa, ISO e serial).
-    const nascimentoBruto = pegarValor(row, mapa, [
-      'data de nascimento',
-      'data nascimento',
-      'nascimento',
-      'dt nascimento',
-      'nasc',
-    ])
+    const nascimentoBruto = valor(colunas.nascimento)
     const nascimentoConvertido = converterDataPlanilha(nascimentoBruto)
     const nascimentoIlegivelLinha = !nascimentoConvertido && !!nascimentoBruto.trim()
     // Matrícula(s) + Data de ingresso/admissão: coluna única "matrícula e
@@ -359,17 +614,18 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
         matriculasLinha.find((m) => m.matricula === mat)!.data = data
       if (!data && dataBruta.trim()) temMatriculaSemData = true
     }
-    const colunasMatricula = Object.keys(row).filter(
-      (k) => /matr[íi]cula/i.test(k) && !/ingresso|adm/i.test(k),
+    // Coluna única "matrícula e ingresso" OU pares "matrícula" + data de
+    // admissão/ingresso — tudo resolvido pelo mesmo normalizador de cabeçalhos
+    // (DT_ADM, DATA_ADMISSAO e afins casam aqui também).
+    const colunasUnicas = colunas.matriculas.filter((c) =>
+      /ingresso|adm/i.test(normalizarChaveColuna(c)),
     )
-    const colunasData = Object.keys(row).filter((k) => /(ingresso|admiss[ãa]o|adm)/i.test(k))
-    const colunaUnica = Object.keys(row).find(
-      (k) => /matr[íi]cula/i.test(k) && /ingresso|adm/i.test(k),
-    )
-    if (colunaUnica) {
+    const colunasMatricula = colunas.matriculas.filter((c) => !colunasUnicas.includes(c))
+    if (colunasUnicas.length > 0) {
       // Ex.: "Matrícula e Ingresso": "12345 01/03/2020" ou "12345 - 01/03/2020"
-      const v = pegarValor(row, mapa, [colunaUnica])
-      if (v) {
+      for (const col of colunasUnicas) {
+        const v = valor(col)
+        if (!v) continue
         const partes = v.split(/(?=\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/)
         let mat = ''
         for (const parte of partes) {
@@ -388,26 +644,10 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
         if (mat) empurrarMatricula(mat, '')
       }
     } else {
-      const datas = colunasData.map((c) => pegarValor(row, mapa, [c]))
+      const datas = colunas.datasMatriculas.map((c) => valor(c))
       colunasMatricula.forEach((col, idx) => {
-        const v = pegarValor(row, mapa, [col])
-        empurrarMatricula(v, datas[idx] ?? datas[0] ?? '')
+        empurrarMatricula(valor(col), datas[idx] ?? datas[0] ?? '')
       })
-      // Matrícula(s) com data(s) em coluna única separada por ";"
-      if (colunasMatricula.length === 0) {
-        const vMat = pegarValor(row, mapa, ['matrícula', 'matricula'])
-        const vData = pegarValor(row, mapa, [
-          'data de ingresso',
-          'data de admissão',
-          'data de admissao',
-          'ingresso',
-          'admissão',
-          'admissao',
-        ])
-        for (const m of vMat.split(/[;,]/)) {
-          empurrarMatricula(m, vData)
-        }
-      }
     }
 
     const chave = email || `sem-email::${nome.toLowerCase()}`
