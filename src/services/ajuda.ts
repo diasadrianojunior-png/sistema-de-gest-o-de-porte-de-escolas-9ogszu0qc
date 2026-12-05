@@ -19,12 +19,14 @@ export interface AjudaModulo {
   secoes: AjudaSecao[]
 }
 
-/** Ordem/categorias espelham o Menu Principal (Painel → Apoio → Mestres → Processamento → Administração → Central de Ajuda) */
+/** Ordem/categorias espelham o Menu Principal (Painel → Apoio → Mestres → Ocupação de Funções → Distribuição → Movimentação → Administração → Central de Ajuda) */
 export const CATEGORIAS_MENU = [
   'Painel de Início',
   'Cadastros de Apoio',
   'Cadastros Mestres',
-  'Processamento',
+  'Ocupação de Funções',
+  'Distribuição',
+  'Movimentação',
   'Administração do Sistema',
   'Central de Ajuda',
 ] as const
@@ -723,7 +725,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'excedentes_distribuicao',
     titulo: 'Excedentes da Distribuição',
-    categoria: 'Cadastros Mestres',
+    categoria: 'Distribuição',
     path: '/cadastros-mestres/excedentes-distribuicao',
     resumo:
       'Cadastro dos excedentes da distribuição por Ano Letivo e Profissional (identificador EXC-XXXX automático).',
@@ -763,7 +765,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'distribuicao',
     titulo: 'Distribuição',
-    categoria: 'Cadastros Mestres',
+    categoria: 'Distribuição',
     path: '/cadastros-mestres/distribuicao',
     resumo:
       'Distribuição de Profissionais por Vaga e Ano Letivo (identificador DIS-XXXX automático), com regra de compatibilidade por Modalidade da vaga.',
@@ -814,7 +816,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'editais_movimentacao',
     titulo: 'Editais de Movimentação',
-    categoria: 'Cadastros Mestres',
+    categoria: 'Movimentação',
     path: '/cadastros-mestres/editais-movimentacao',
     resumo:
       'Cadastro dos Editais de Movimentação por Ano Letivo (identificador EDI-XXXX automático), com período de inscrição para Educação Especial e Geral, múltiplos Cargos e Arquivo Oficial em PDF indexado.',
@@ -862,7 +864,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'inscricao_movimentacao',
     titulo: 'Inscrição para Processo de Movimentação',
-    categoria: 'Processamento',
+    categoria: 'Movimentação',
     path: '/processamento/inscricao-movimentacao',
     resumo:
       'Inscrição do próprio usuário logado em Editais de Movimentação com inscrições abertas (Educação Especial ou Geral) que contemplam o CARGO do candidato (lista "Cargo(s) do Edital"), com concordância com os termos do edital, confirmação na tela, possibilidade de CANCELAMENTO da própria inscrição enquanto o período estiver aberto e SINCRONIZAÇÃO automática do atributo "Inscrição no Processo Seletivo" no módulo Profissional.',
@@ -938,7 +940,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
       {
         titulo: 'Permissões e auditoria',
         itens: [
-          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no novo grupo Processamento do Menu Principal.',
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Movimentação do Menu Principal.',
           'Cada inscrição confirmada é registrada na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Criação), com edital, fase e concordância com os termos.',
           'O cancelamento da própria inscrição também é registrado na Auditoria (entidade "Inscrição para Processo de Movimentação", ação Cancelamento), com o número INS-XXXX, o edital e a fase.',
           'Uma inscrição RECUSADA por cargo incompatível (ou por falta de cargo identificável no candidato) é registrada na Auditoria com a ação "Recusa de Inscrição", citando o edital, o motivo e a mensagem exibida ao candidato.',
@@ -953,7 +955,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'editais_ocupacao_funcoes',
     titulo: 'Editais de Ocupação de Funções',
-    categoria: 'Processamento',
+    categoria: 'Ocupação de Funções',
     path: '/processamento/editais-ocupacao-funcoes',
     resumo:
       'Cadastro dos editais de inscrição para ocupação de funções: número gerado automaticamente (padrão EDT-XXXX), título, datas de início e término das inscrições, situação derivada das datas (Agendado / Inscrições Abertas / Encerrado) e vínculo do edital com as funções do catálogo que participam do Processo de Ocupação de Funções e poderão ser escolhidas pelo candidato.',
@@ -1009,7 +1011,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'inscricao_ocupacao_funcoes',
     titulo: 'Inscrição e Manifestação de Interesse na Ocupação de Funções',
-    categoria: 'Processamento',
+    categoria: 'Ocupação de Funções',
     path: '/processamento/inscricao-ocupacao-funcoes',
     resumo:
       'Inscrição do próprio usuário logado em editais de ocupação de funções com inscrições abertas (módulo Editais de Ocupação de Funções), com escolha das funções vinculadas ao edital, bloco "Programas da Educação Especial" (nota da Ficha de Avaliação, faltas injustificadas, Pós em EJA e multi-seleção de processos seletivos) e anexos obrigatórios conforme os processos selecionados e o regime de adaptação.',
@@ -1073,7 +1075,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'gestao_inscritos_edital',
     titulo: 'Gestão de Inscritos por Edital',
-    categoria: 'Processamento',
+    categoria: 'Ocupação de Funções',
     path: '/processamento/gestao-inscritos-edital',
     resumo:
       'Módulo para Operadores e Administradores visualizarem as inscrições de TODOS os candidatos do módulo "Inscrição e Manifestação de Interesse na Ocupação de Funções", editarem os dados declarados pelo candidato e excluírem inscrições de forma LÓGICA (status EXCLUIDA), sempre com justificativa obrigatória registrada na Auditoria.',
@@ -1115,7 +1117,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'migracao_vagas',
     titulo: 'Migração de Vagas',
-    categoria: 'Processamento',
+    categoria: 'Cadastros Mestres',
     path: '/processamento/migracao-vagas',
     resumo:
       'Processamento que copia todas as Vagas de cada Unidade Escolar do Ano Letivo de Origem para o Ano Letivo de Destino, gerando novos registros ou EDITANDO os já existentes na mesma unidade, e leva junto os Profissionais vinculados somente dos Cargos com "Permite Migração de Profissionais deste Cargo" = Sim.',
@@ -1147,7 +1149,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
       {
         titulo: 'Permissões e auditoria',
         itens: [
-          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Processamento do Menu Principal; a validação da permissão é refeita no servidor antes de processar.',
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Cadastros Mestres do Menu Principal; a validação da permissão é refeita no servidor antes de processar.',
           'Cada migração processada é registrada na Auditoria (entidade "Migração de Vagas"), com as contagens do processamento (vagas criadas, editadas, com e sem profissionais) e quem/quando.',
         ],
       },
@@ -1156,7 +1158,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'manifestacao_interesse',
     titulo: 'Manifestação de Interesse na Movimentação',
-    categoria: 'Processamento',
+    categoria: 'Movimentação',
     path: '/processamento/manifestacao-interesse',
     resumo:
       'Permite que o Profissional Candidato inscrito num Edital de Movimentação manifeste interesse em até 3 vagas ABERTAS do seu cargo, definindo a prioridade de cada escolha (1, 2 ou 3) durante o período aberto de inscrições do edital.',
@@ -1192,7 +1194,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'importacao_profissionais',
     titulo: 'Importação de Profissionais',
-    categoria: 'Processamento',
+    categoria: 'Cadastros Mestres',
     path: '/processamento/importacao-profissionais',
     resumo:
       'Importação do arquivo XLSX de Profissionais da CAME: leitura e normalização da planilha, PRÉ-VISUALIZAÇÃO obrigatória com contagens antes de gravar, gravação server-side que ATUALIZA profissionais existentes por e-mail sem duplicar, atribuição de até 3 especialidades (pós-graduação) como formações, lista de exceções para revisão e REVERSÃO completa do lote importado.',
@@ -1239,7 +1241,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'A lista de exceções (tabela importacoes_profissionais_excecoes) fica navegável na própria tela para revisão, com linha, profissional e motivo.',
           'A gravação e a reversão do lote são registradas na Auditoria, com contagens e quem/quando.',
-          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Processamento do Menu Principal.',
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Cadastros Mestres do Menu Principal.',
         ],
       },
     ],
@@ -1247,7 +1249,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
   {
     menuKey: 'importacao_vagas',
     titulo: 'Importação de Vagas',
-    categoria: 'Processamento',
+    categoria: 'Cadastros Mestres',
     path: '/processamento/importacao-vagas',
     resumo:
       'Importação do arquivo XLSX de Vagas da Câmbé: leitura da planilha (CODIGO, ANO_LETIVO, UNIDADE_ESCOLAR, CARGO, FUNCAO, PERIODO, MODALIDADE, STATUS, TITULAR, OCUPANTE, TURMA), classificação automática de cargo e função pelo catálogo, resolução de titular e ocupante por nome, status da vaga decorrente SOMENTE do ocupante resolvido, PRÉ-VISUALIZAÇÃO OBRIGATÓRIA com contagens, exceções destacadas e gravação server-side via RPC com lote REVERSÍVEL.',
@@ -1286,7 +1288,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'As exceções ficam em bloco próprio na tela, com linha, valor problemático e motivo por campo (Cargo, Função, Escola, Titular e Ocupante), e são gravadas em tabela própria do lote.',
           'A gravação e a reversão do lote são registradas na Auditoria (entidade "Importação de Vagas"), com contagens e quem/quando.',
-          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Processamento do Menu Principal.',
+          'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Cadastros Mestres do Menu Principal.',
         ],
       },
     ],

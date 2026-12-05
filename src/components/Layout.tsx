@@ -131,15 +131,6 @@ export default function Layout() {
     location.pathname.startsWith('/cadastros-apoio/vagas/')
   const isGeraListaVagasAbertasActive =
     location.pathname === '/cadastros-mestres/gera-lista-vagas-abertas'
-  const isMestresActive =
-    (location.pathname.startsWith('/cadastros-mestres') &&
-      !isDistribuicaoGrupoActive &&
-      !isEditaisMovimentacaoActive) ||
-    isConfigRhActive ||
-    isVagasActive ||
-    isMigracaoVagasActive ||
-    isImportacaoProfissionaisActive ||
-    isImportacaoVagasActive
 
   const isCargosActive = location.pathname === '/cadastros-apoio/cargos'
   const isFuncoesActive = location.pathname === '/cadastros-apoio/funcoes'
@@ -181,6 +172,19 @@ export default function Layout() {
   const isMovimentacaoGrupoActive =
     isInscricaoMovimentacaoActive || isManifestacaoInteresseActive || isEditaisMovimentacaoActive
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
+
+  // Cadastros Mestres: rotas /cadastros-mestres/* menos o que pertence aos grupos
+  // próprios (Distribuição e Editais de Movimentação) — declarado APÓS as
+  // variáveis acima para evitar uso antes da declaração.
+  const isMestresActive =
+    (location.pathname.startsWith('/cadastros-mestres') &&
+      !isDistribuicaoGrupoActive &&
+      !isEditaisMovimentacaoActive) ||
+    isConfigRhActive ||
+    isVagasActive ||
+    isMigracaoVagasActive ||
+    isImportacaoProfissionaisActive ||
+    isImportacaoVagasActive
 
   // Permissões de visualização por item de menu
   const canViewPainel = canView('painel')
@@ -904,52 +908,52 @@ export default function Layout() {
                               <span>Gera Lista de Vagas Abertas</span>
                             </NavLink>
                           )}
-                          {canViewExcedentes && (
+                          {canViewMigracaoVagas && (
                             <NavLink
-                              to="/cadastros-mestres/excedentes-distribuicao"
+                              to="/processamento/migracao-vagas"
                               onClick={() => setMestresPopoverOpen(false)}
                               className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                isExcedentesActive
+                                isMigracaoVagasActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
-                              <Users
-                                className={`w-4 h-4 shrink-0 ${isExcedentesActive ? 'text-white' : 'text-slate-500'}`}
+                              <Database
+                                className={`w-4 h-4 shrink-0 ${isMigracaoVagasActive ? 'text-white' : 'text-slate-500'}`}
                               />
-                              <span>Excedentes da Distribuição</span>
+                              <span>Migração de Vagas</span>
                             </NavLink>
                           )}
-                          {canViewDistribuicao && (
+                          {canViewImportacaoProfissionais && (
                             <NavLink
-                              to="/cadastros-mestres/distribuicao"
+                              to="/processamento/importacao-profissionais"
                               onClick={() => setMestresPopoverOpen(false)}
                               className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                isDistribuicaoActive
+                                isImportacaoProfissionaisActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
-                              <Users
-                                className={`w-4 h-4 shrink-0 ${isDistribuicaoActive ? 'text-white' : 'text-slate-500'}`}
+                              <Upload
+                                className={`w-4 h-4 shrink-0 ${isImportacaoProfissionaisActive ? 'text-white' : 'text-slate-500'}`}
                               />
-                              <span>Distribuição</span>
+                              <span>Importação de Profissionais</span>
                             </NavLink>
                           )}
-                          {canViewEditaisMovimentacao && (
+                          {canViewImportacaoVagas && (
                             <NavLink
-                              to="/cadastros-mestres/editais-movimentacao"
+                              to="/processamento/importacao-vagas"
                               onClick={() => setMestresPopoverOpen(false)}
                               className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                isEditaisMovimentacaoActive
+                                isImportacaoVagasActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
-                              <FileText
-                                className={`w-4 h-4 shrink-0 ${isEditaisMovimentacaoActive ? 'text-white' : 'text-slate-500'}`}
+                              <FileSpreadsheet
+                                className={`w-4 h-4 shrink-0 ${isImportacaoVagasActive ? 'text-white' : 'text-slate-500'}`}
                               />
-                              <span>Editais de Movimentação</span>
+                              <span>Importação de Vagas</span>
                             </NavLink>
                           )}
                         </div>
