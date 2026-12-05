@@ -44,11 +44,16 @@ export async function getTiposDocumento(): Promise<TipoDocumento[]> {
 
 /**
  * Conta quantos registros de outros cadastros usam o tipo de documento.
- * Nesta rodada não há vínculos — o serviço já está preparado no padrão da casa
- * (mesma assinatura de contarReferenciasEtnia) para quando o consumo chegar.
+ * Atualmente: vínculos N:N em funcoes_tipos_documento (Funções — "Tipo(s) de Documento(s) necessário(s)").
  */
-export async function contarReferenciasTipoDocumento(_id: string): Promise<number> {
-  return 0
+export async function contarReferenciasTipoDocumento(id: string): Promise<number> {
+  const { count, error } = await (supabase as any)
+    .from('funcoes_tipos_documento')
+    .select('*', { count: 'exact', head: true })
+    .eq('tipo_documento_id', id)
+
+  if (error) throw error
+  return count ?? 0
 }
 
 /**

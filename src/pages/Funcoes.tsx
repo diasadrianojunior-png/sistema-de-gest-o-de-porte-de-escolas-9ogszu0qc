@@ -38,6 +38,7 @@ import {
   AlertTriangle,
   Info,
   CheckCircle2,
+  FileText,
 } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
@@ -49,12 +50,14 @@ import {
   updateFuncao,
   deleteFuncao,
 } from '@/services/apoio'
+import { getTiposDocumento } from '@/services/tipos-documento'
 import {
   Cargo,
   Funcao,
   OPCOES_PROCESSO_OCUPACAO,
   ProcessoOcupacaoFuncao,
   rotuloProcessoOcupacao,
+  TipoDocumento,
 } from '@/types/gestao-escolar'
 import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
 import {
@@ -70,6 +73,7 @@ export default function Funcoes() {
   const canEditFuncoes = isAdmin || canEdit('funcoes')
   const [funcoes, setFuncoes] = useState<Funcao[]>([])
   const [cargos, setCargos] = useState<Cargo[]>([])
+  const [tiposDocumento, setTiposDocumento] = useState<TipoDocumento[]>([])
   const [searchFuncao, setSearchFuncao] = useState('')
   const [paginaAtual, setPaginaAtual] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -82,6 +86,8 @@ export default function Funcoes() {
   const [selectedCargoIds, setSelectedCargoIds] = useState<string[]>([])
   const [searchChecklist, setSearchChecklist] = useState('')
   const [processoOcupacao, setProcessoOcupacao] = useState<ProcessoOcupacaoFuncao | ''>('')
+  const [selectedTipoDocumentoIds, setSelectedTipoDocumentoIds] = useState<string[]>([])
+  const [searchTiposDoc, setSearchTiposDoc] = useState('')
 
   // Diálogo de criação rápida de cargo a partir de Funções
   const [openNovoCargoDialog, setOpenNovoCargoDialog] = useState(false)
@@ -101,11 +107,17 @@ export default function Funcoes() {
   const carregarDados = async () => {
     try {
       setLoading(true)
-      const [listaFuncoes, listaCargos] = await Promise.all([getFuncoes(), getCargos()])
+      const [listaFuncoes, listaCargos, listaTiposDoc] = await Promise.all([
+        getFuncoes(),
+        getCargos(),
+        getTiposDocumento(),
+      ])
       // Sanitização de cargos: mantém apenas cargos existentes e ativos com ID e nome válidos
       const cargosValidos = (listaCargos || []).filter((c) => Boolean(c && c.id && c.nome))
+      const tiposDocValidos = (listaTiposDoc || []).filter((t) => Boolean(t && t.id && t.nome))
       setFuncoes(listaFuncoes)
       setCargos(cargosValidos)
+      setTiposDocumento(tiposDocValidos)
     } catch (err: any) {
       toast({
         title: 'Erro ao carregar dados',
@@ -127,6 +139,8 @@ export default function Funcoes() {
     setSelectedCargoIds([])
     setSearchChecklist('')
     setProcessoOcupacao('')
+    setSelectedTipoDocumentoIds([])
+    setSearchTiposDoc('')
     setOpenFuncaoDialog(true)
   }
 
@@ -143,6 +157,13 @@ export default function Funcoes() {
     // Recarrega o valor salvo: códigos desconhecidos (legado) caem na opção vazia
     const salvo = (funcao.processo_ocupacao || '') as ProcessoOcupacaoFuncao | ''
     setProcessoOcupacao(OPCOES_PROCESSO_OCUPACAO.some((o) => o.codigo === salvo) ? salvo : '')
+    // Tipos de documento vinculados: só faz sentido com participação no Processo de Ocupação
+    const idsTiposDocAtivos = new Set(tiposDocumento.map((t) => t.id))
+    const idsTiposDocValidos = (funcao.tipos_documento_vinculados || [])
+      .map((t) => t.id)
+      .filter((id) => idsTiposDocAtivos.has(id))
+    setSelectedTipoDocumentoIds(salvo ? idsTiposDocValidos : [])
+    setSearchTiposDoc('')
     setOpenFuncaoDialog(true)
   }
 
@@ -168,6 +189,14 @@ export default function Funcoes() {
   // Desmarcar todos os cargos
   const handleDeselectAllCargos = () => {
     setSelectedCargoIds([])
+  }
+
+  // Alternar um tipo de documento no checklist (apenas tipos existentes podem ser alternados)
+  const handleToggleTipoDocumento = (tipoId: string) => {
+    if (!tiposDocumento.some((t) => t.id === tipoId)) return
+    setSelectedTipoDocumentoIds((prev) =>
+      prev.includes(tipoId) ? prev.filter((id) => id !== tipoId) : [...prev, tipoId],
+    )
   }
 
   // Abrir diálogo de criação rápida de cargo inline
@@ -238,6 +267,7 @@ export default function Funcoes() {
           nome: funcaoFormNome.trim(),
           cargo_ids: cargoIdsFiltrados,
           processo_ocupacao: processoOcupacao || null,
+          tipo_documento_ids: selectedTipoDocumentoIds,
         })
         toast({ title: 'Sucesso', description: 'Função atualizada com sucesso!' })
       } else {
@@ -245,6 +275,7 @@ export default function Funcoes() {
           nome: funcaoFormNome.trim(),
           cargo_ids: cargoIdsFiltrados,
           processo_ocupacao: processoOcupacao || null,
+          tipo_documento_ids: selectedTipoDocumentoIds,
         })
         toast({ title: 'Sucesso', description: 'Função cadastrada com sucesso!' })
       }
@@ -310,6 +341,18 @@ export default function Funcoes() {
       (c) => c.nome.toLowerCase().includes(q) || (c.codigo && c.codigo.toLowerCase().includes(q)),
     )
   }, [cargos, searchChecklist])
+
+  // O card de documentos só habilita com participação no Processo de Ocupação
+  const participacaoSelecionada = processoOcupacao !== ''
+
+  // Tipos de documento filtrados dentro do checklist do modal
+  const tiposDocFiltradosChecklist = useMemo(() => {
+    const q = searchTiposDoc.trim().toLowerCase()
+    if (!q) return tiposDocumento
+    return tiposDocumento.filter(
+      (t) => t.nome.toLowerCase().includes(q) || (t.codigo && t.codigo.toLowerCase().includes(q)),
+    )
+  }, [tiposDocumento, searchTiposDoc])
 
   return (
     <div className="space-y-6">
@@ -677,7 +720,11 @@ export default function Funcoes() {
                   </Label>
                   <Select
                     value={processoOcupacao}
-                    onValueChange={(v) => setProcessoOcupacao(v as ProcessoOcupacaoFuncao | '')}
+                    onValueChange={(v) => {
+                      setProcessoOcupacao(v as ProcessoOcupacaoFuncao | '')
+                      // Regra da casa: sem participação no processo, nenhum tipo de documento é guardado
+                      if (!v) setSelectedTipoDocumentoIds([])
+                    }}
                   >
                     <SelectTrigger id="f-processo-ocupacao" className="w-full">
                       <SelectValue placeholder="— Não participa —" />
@@ -695,6 +742,87 @@ export default function Funcoes() {
                     Deixe "— Não participa —" para gravar o atributo vazio (nulo).
                   </p>
                 </div>
+              </CardContent>
+            </Card>
+
+            {/* CARD: Tipo(s) de Documento(s) necessário(s) — habilitado só com participação no Processo de Ocupação */}
+            <Card
+              className={`border shadow-sm transition-opacity ${
+                participacaoSelecionada
+                  ? 'border-slate-200 opacity-100'
+                  : 'border-slate-200 bg-slate-50 opacity-70'
+              }`}
+            >
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-blue-600" />
+                  Tipo(s) de Documento(s) necessário(s)
+                </CardTitle>
+                <CardDescription className="text-[11px]">
+                  Opcional e múltiplo. Marque os documentos exigidos de quem ocupar esta função.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {!participacaoSelecionada ? (
+                  <div className="flex items-start gap-2 p-3 rounded-md bg-slate-100/70 border border-dashed border-slate-300 text-[11px] text-slate-500">
+                    <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
+                    Disponível apenas quando a função participa do Processo de Ocupação de Funções.
+                  </div>
+                ) : tiposDocumento.length === 0 ? (
+                  <div className="p-3 text-center text-xs text-slate-500 bg-slate-50 rounded-md border border-dashed">
+                    Nenhum tipo de documento cadastrado no catálogo Tipos de Documento.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                      <Input
+                        placeholder="Filtrar tipos de documento por código ou nome..."
+                        aria-label="Filtrar tipos de documento do checklist"
+                        value={searchTiposDoc}
+                        onChange={(e) => setSearchTiposDoc(e.target.value)}
+                        className="pl-8 text-xs bg-slate-50 h-8"
+                      />
+                    </div>
+                    <div className="h-[140px] overflow-y-auto border border-slate-200 rounded-lg p-1.5 divide-y divide-slate-100 bg-white">
+                      {tiposDocFiltradosChecklist.length === 0 ? (
+                        <div className="h-full flex items-center justify-center text-xs text-slate-500 py-6">
+                          Nenhum tipo de documento encontrado no filtro.
+                        </div>
+                      ) : (
+                        tiposDocFiltradosChecklist.map((t) => {
+                          const isChecked = selectedTipoDocumentoIds.includes(t.id)
+                          return (
+                            <label
+                              key={t.id}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md hover:bg-slate-50 cursor-pointer transition-colors ${
+                                isChecked ? 'bg-blue-50/70' : ''
+                              }`}
+                            >
+                              <Checkbox
+                                checked={isChecked}
+                                onCheckedChange={() => handleToggleTipoDocumento(t.id)}
+                                className="shrink-0"
+                              />
+                              <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                                <span className="text-xs font-medium text-slate-900 leading-snug truncate">
+                                  {t.nome}
+                                </span>
+                                <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0 border border-slate-200">
+                                  {t.codigo || 'TDO-0000'}
+                                </span>
+                              </div>
+                            </label>
+                          )
+                        })
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      {selectedTipoDocumentoIds.length} de {tiposDocumento.length} tipo(s)
+                      selecionado(s). Pode gravar sem marcar nenhum.
+                    </p>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
@@ -806,6 +934,38 @@ export default function Funcoes() {
                   </div>
                 )}
               </div>
+
+              {viewingFuncao.processo_ocupacao && (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-blue-600" />
+                      Tipo(s) de Documento(s) necessário(s) (
+                      {viewingFuncao.tipos_documento_vinculados?.length || 0})
+                    </span>
+                  </div>
+                  {!viewingFuncao.tipos_documento_vinculados ||
+                  viewingFuncao.tipos_documento_vinculados.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-slate-500 bg-slate-50 rounded-md border border-dashed">
+                      Nenhum tipo de documento vinculado a esta função.
+                    </div>
+                  ) : (
+                    <div className="max-h-[180px] overflow-y-auto border rounded-md divide-y divide-slate-100 bg-white">
+                      {viewingFuncao.tipos_documento_vinculados.map((t) => (
+                        <div
+                          key={t.id}
+                          className="p-2.5 flex items-center justify-between gap-3 text-xs"
+                        >
+                          <span className="font-medium text-slate-800">{t.nome}</span>
+                          <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                            {t.codigo || 'TDO-0000'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -916,8 +1076,8 @@ export default function Funcoes() {
               <span>
                 Esta ação removerá permanentemente a função{' '}
                 <strong className="text-slate-900">"{deletingFuncao?.nome}"</strong> (
-                {deletingFuncao?.codigo}) e seus vínculos de cargos autorizados. O histórico desta
-                exclusão será registrado na Auditoria.
+                {deletingFuncao?.codigo}) e seus vínculos de cargos autorizados e de tipos de
+                documento necessários. O histórico desta exclusão será registrado na Auditoria.
               </span>
               <span className="block p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs">
                 <strong>Regra de integridade:</strong> Uma função vinculada à Configuração de Vagas
@@ -1014,6 +1174,37 @@ export default function Funcoes() {
                 <li>
                   Ao excluir uma função que não esteja em uso em vagas/RH, seus vínculos na tabela
                   de cargos autorizados são removidos de forma limpa e automática.
+                </li>
+              </ul>
+            </div>
+
+            {/* Bloco 2b: Tipos de Documento necessários */}
+            <div className="p-4 rounded-xl border border-violet-100 bg-violet-50/50 space-y-2">
+              <h4 className="font-semibold text-violet-950 flex items-center gap-2">
+                <FileText className="w-4 h-4 text-violet-600" /> Tipo(s) de Documento(s)
+                necessário(s)
+              </h4>
+              <p className="text-xs text-slate-700">
+                Define quais documentos do catálogo <strong>Tipos de Documento</strong> (códigos
+                TDO-XXXX) são exigidos de quem ocupar a função.
+              </p>
+              <ul className="text-xs list-disc list-inside space-y-1 text-slate-700 pl-1">
+                <li>
+                  O atributo é <strong>opcional e múltiplo</strong>: uma função pode exigir nenhum,
+                  um ou vários tipos de documento.
+                </li>
+                <li>
+                  Só fica disponível quando a função{' '}
+                  <strong>participa do Processo de Ocupação de Funções</strong>; sem participação, o
+                  card fica desabilitado.
+                </li>
+                <li>
+                  Se a função deixar de participar do processo, os vínculos de documentos são{' '}
+                  <strong>apagados</strong> ao gravar.
+                </li>
+                <li>
+                  Ao excluir uma função, seus vínculos de tipos de documento também são removidos
+                  automaticamente.
                 </li>
               </ul>
             </div>

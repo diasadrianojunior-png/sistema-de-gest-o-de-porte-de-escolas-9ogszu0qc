@@ -74,6 +74,8 @@ export interface Funcao {
   created_at?: string
   updated_at?: string
   cargos_vinculados?: Cargo[]
+  /** Tipos de documento exigidos para ocupação da função (vazio/nulo = nenhum ou não participa do processo) */
+  tipos_documento_vinculados?: TipoDocumento[]
 }
 
 export interface FuncaoCargoVinculo {

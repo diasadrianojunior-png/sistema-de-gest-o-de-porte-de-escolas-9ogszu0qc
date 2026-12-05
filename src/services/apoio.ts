@@ -6,6 +6,7 @@ import {
   Funcao,
   MunicipioRede,
   ProcessoOcupacaoFuncao,
+  TipoDocumento,
   TipoEscola,
 } from '@/types/gestao-escolar'
 import { registrarAuditoria } from './auditoria'
@@ -288,12 +289,74 @@ export interface CreateFuncaoInput {
   nome: string
   cargo_ids: string[]
   processo_ocupacao?: ProcessoOcupacaoFuncao | null
+  /** Tipos de documento necessários — gravados SOMENTE quando a função participa do Processo de Ocupação */
+  tipo_documento_ids?: string[]
 }
 
 export interface UpdateFuncaoInput {
   nome: string
   cargo_ids: string[]
   processo_ocupacao?: ProcessoOcupacaoFuncao | null
+  /** Tipos de documento necessários — gravados SOMENTE quando a função participa do Processo de Ocupação */
+  tipo_documento_ids?: string[]
+}
+
+/**
+ * Grava os vínculos de tipos de documento da função em funcoes_tipos_documento.
+ * Regra de habilitação: só grava quando a função PARTICIPA do Processo de Ocupação
+ * (processo_ocupacao preenchido); com processo nulo, grava lista vazia sempre.
+ * Sanitização: apenas IDs que existem em tipos_documento (padrão dos cargos).
+ */
+const gravarVinculosTiposDocumento = async (
+  funcaoId: string,
+  processoOcupacao: ProcessoOcupacaoFuncao | null | undefined,
+  tipoDocumentoIds: string[] | undefined,
+): Promise<TipoDocumento[]> => {
+  // Sem participação no processo → nenhum tipo é gravado (e vínculos pré-existentes somem)
+  const listaDesejada =
+    processoOcupacao && tipoDocumentoIds && tipoDocumentoIds.length > 0
+      ? Array.from(new Set(tipoDocumentoIds))
+      : []
+
+  // Sanitizar: apenas tipos de documento que realmente existem
+  let tiposValidos: TipoDocumento[] = []
+  if (listaDesejada.length > 0) {
+    const { data: tiposExistentes } = await db
+      .from('tipos_documento')
+      .select('id, codigo, nome')
+      .in('id', listaDesejada)
+    tiposValidos = (tiposExistentes as TipoDocumento[]) || []
+  }
+
+  // Reinserir: apagar vínculos anteriores e gravar os válidos
+  const { error: delError } = await db
+    .from('funcoes_tipos_documento')
+    .delete()
+    .eq('funcao_id', funcaoId)
+  if (delError) {
+    console.error('Erro ao limpar vínculos de tipos de documento da função:', delError)
+    throw delError
+  }
+
+  if (tiposValidos.length > 0) {
+    const vinculos = tiposValidos.map((t) => ({
+      funcao_id: funcaoId,
+      tipo_documento_id: t.id,
+    }))
+    const { error: vincError } = await db.from('funcoes_tipos_documento').insert(vinculos)
+    if (vincError) {
+      console.error('Erro ao vincular tipos de documento à função:', vincError)
+      throw vincError
+    }
+  }
+
+  return tiposValidos.sort((a, b) => (a.codigo || '').localeCompare(b.codigo || ''))
+}
+
+/** Trecho de auditoria com os tipos de documento vinculados (ex.: "TDO-0001: Atestado, TDO-0002: Declaração" ou "Nenhum"). */
+export const descricaoTiposDocumentoAuditoria = (tipos: TipoDocumento[]): string => {
+  if (!tipos || tipos.length === 0) return 'Nenhum'
+  return tipos.map((t) => `${t.codigo || 'TDO-XXXX'}: ${t.nome}`).join(', ')
 }
 
 export const getFuncoes = async (): Promise<Funcao[]> => {
@@ -311,7 +374,7 @@ export const getFuncoes = async (): Promise<Funcao[]> => {
   const funcoes = (funcoesData as Funcao[]) || []
   if (funcoes.length === 0) return []
 
-  // 2. Buscar vínculos com cargos
+  // 2. Buscar vínculos com cargos e com tipos de documento (tolerante a órfãos em ambos)
   const { data: vinculosData, error: vinculosError } = await db
     .from('funcao_cargos')
     .select('id, funcao_id, cargo_id, cargos(id, codigo, nome)')
@@ -347,9 +410,41 @@ export const getFuncoes = async (): Promise<Funcao[]> => {
     }
   }
 
+  // Vínculos com tipos de documento: join tolerante a órfãos (mesmo padrão dos cargos)
+  let tiposPorFuncao = new Map<string, TipoDocumento[]>()
+  const { data: vincTiposData, error: vincTiposError } = await db
+    .from('funcoes_tipos_documento')
+    .select('funcao_id, tipo_documento_id, tipos_documento(id, codigo, nome)')
+
+  if (vincTiposError) {
+    console.error('Erro ao buscar vínculos funcoes_tipos_documento:', vincTiposError)
+  } else {
+    const { data: tiposValidosData } = await db.from('tipos_documento').select('id, codigo, nome')
+    const mapaTiposValidos = new Map<string, TipoDocumento>()
+    for (const t of tiposValidosData || []) {
+      if (t?.id && t?.nome) mapaTiposValidos.set(t.id, t as TipoDocumento)
+    }
+    tiposPorFuncao = new Map<string, TipoDocumento[]>()
+    for (const v of vincTiposData || []) {
+      const tipoValido =
+        mapaTiposValidos.get(v.tipo_documento_id) ||
+        (v.tipos_documento && v.tipos_documento.id && mapaTiposValidos.get(v.tipos_documento.id))
+      if (tipoValido) {
+        const arr = tiposPorFuncao.get(v.funcao_id) || []
+        if (!arr.some((item) => item.id === tipoValido.id)) {
+          arr.push(tipoValido)
+        }
+        tiposPorFuncao.set(v.funcao_id, arr)
+      }
+    }
+  }
+
   return funcoes.map((f) => ({
     ...f,
     cargos_vinculados: (cargosPorFuncao.get(f.id) || []).sort((a, b) =>
+      (a.codigo || '').localeCompare(b.codigo || ''),
+    ),
+    tipos_documento_vinculados: (tiposPorFuncao.get(f.id) || []).sort((a, b) =>
       (a.codigo || '').localeCompare(b.codigo || ''),
     ),
   }))
@@ -400,15 +495,24 @@ export const createFuncao = async (input: CreateFuncaoInput): Promise<Funcao> =>
   created.cargos_vinculados = cargosVinculadosObjetos
   const nomesCargos = cargosVinculadosObjetos.map((c) => `${c.codigo}: ${c.nome}`)
 
-  // 4. Registrar Auditoria com código FUN-XXXX
+  // 4. Vínculos de tipos de documento (só quando a função participa do Processo de Ocupação)
+  const tiposVinculados = await gravarVinculosTiposDocumento(
+    created.id,
+    input.processo_ocupacao,
+    input.tipo_documento_ids,
+  )
+  created.tipos_documento_vinculados = tiposVinculados
+
+  // 5. Registrar Auditoria com código FUN-XXXX
   await registrarAuditoria({
     entidade: 'Funções',
     acao: 'Criação',
     registro_codigo: created.codigo || null,
-    descricao: `Cadastro da função "${created.nome}" com ${cargosVinculadosObjetos.length} cargo(s) vinculado(s): ${nomesCargos.join(', ') || 'Nenhum'}.`,
+    descricao: `Cadastro da função "${created.nome}" com ${cargosVinculadosObjetos.length} cargo(s) vinculado(s): ${nomesCargos.join(', ') || 'Nenhum'}; ${tiposVinculados.length} tipo(s) de documento: ${descricaoTiposDocumentoAuditoria(tiposVinculados)}.`,
     detalhes: {
       funcao: created,
       cargos_vinculados: created.cargos_vinculados,
+      tipos_documento_vinculados: tiposVinculados,
     },
   })
 
@@ -468,20 +572,29 @@ export const updateFuncao = async (id: string, input: UpdateFuncaoInput): Promis
     }
   }
 
-  // 3. Definir os cargos vinculados atualizados e nomes para auditoria
+  // 3. Vínculos de tipos de documento (só quando a função participa do Processo de Ocupação; nulo → lista vazia)
+  const tiposVinculados = await gravarVinculosTiposDocumento(
+    id,
+    input.processo_ocupacao,
+    input.tipo_documento_ids,
+  )
+  updated.tipos_documento_vinculados = tiposVinculados
+
+  // 4. Definir os cargos vinculados atualizados e nomes para auditoria
   updated.cargos_vinculados = cargosVinculadosObjetos
   const nomesCargos = cargosVinculadosObjetos.map((c) => `${c.codigo}: ${c.nome}`)
 
-  // 4. Registrar Auditoria com código FUN-XXXX
+  // 5. Registrar Auditoria com código FUN-XXXX
   await registrarAuditoria({
     entidade: 'Funções',
     acao: 'Edição',
     registro_codigo: updated.codigo || null,
-    descricao: `Edição da função "${updated.nome}" com ${cargosVinculadosObjetos.length} cargo(s) vinculado(s): ${nomesCargos.join(', ') || 'Nenhum'}.`,
+    descricao: `Edição da função "${updated.nome}" com ${cargosVinculadosObjetos.length} cargo(s) vinculado(s): ${nomesCargos.join(', ') || 'Nenhum'}; ${tiposVinculados.length} tipo(s) de documento: ${descricaoTiposDocumentoAuditoria(tiposVinculados)}.`,
     detalhes: {
       id,
       funcao: updated,
       cargos_vinculados: updated.cargos_vinculados,
+      tipos_documento_vinculados: tiposVinculados,
     },
   })
 
