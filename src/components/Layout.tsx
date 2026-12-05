@@ -39,6 +39,7 @@ import {
   CalendarClock,
   PenLine,
   VenusAndMars,
+  HeartHandshake,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -135,6 +136,7 @@ export default function Layout() {
   const isEspecializacoesActive = location.pathname === '/cadastros-apoio/especializacoes'
   const isGeneroActive = location.pathname === '/cadastros-apoio/genero'
   const isEtniaActive = location.pathname === '/cadastros-apoio/etnia'
+  const isEstadoCivilActive = location.pathname === '/cadastros-apoio/estado-civil'
   const isApoioActive =
     location.pathname.startsWith('/cadastros-apoio') && !isConfigRhActive && !isVagasActive
 
@@ -175,6 +177,7 @@ export default function Layout() {
   const canViewEspecializacoes = canView('especializacoes')
   const canViewGenero = canView('genero')
   const canViewEtnia = canView('etnia')
+  const canViewEstadoCivil = canView('estado_civil')
   const canViewConfigRh = canView('configuracao_rh')
   const canViewVagas = canView('vagas')
   const canViewGeraListaVagasAbertas = canView('gera_lista_vagas_abertas')
@@ -216,7 +219,8 @@ export default function Layout() {
     canViewAnosSeries ||
     canViewEspecializacoes ||
     canViewGenero ||
-    canViewEtnia
+    canViewEtnia ||
+    canViewEstadoCivil
   const showAdministracao =
     canViewUsuarios ||
     canViewContasEmail ||
@@ -533,6 +537,23 @@ export default function Layout() {
                               <span>Etnia</span>
                             </NavLink>
                           )}
+
+                          {canViewEstadoCivil && (
+                            <NavLink
+                              to="/cadastros-apoio/estado-civil"
+                              onClick={() => setApoioPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isEstadoCivilActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <HeartHandshake
+                                className={`w-4 h-4 shrink-0 ${isEstadoCivilActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Estado Civil</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -688,6 +709,24 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isEtniaActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Etnia</span>
+                            </NavLink>
+                          )}
+
+                          {canViewEstadoCivil && (
+                            <NavLink
+                              to="/cadastros-apoio/estado-civil"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Estado Civil"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isEstadoCivilActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <HeartHandshake
+                                className={`w-3.5 h-3.5 shrink-0 ${isEstadoCivilActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Estado Civil</span>
                             </NavLink>
                           )}
                         </div>
@@ -1955,7 +1994,9 @@ export default function Layout() {
                               ? 'Gênero'
                               : isEtniaActive
                                 ? 'Etnia'
-                                : 'Cargos'}
+                                : isEstadoCivilActive
+                                  ? 'Estado Civil'
+                                  : 'Cargos'}
                   </span>{' '}
                 </>
               )}

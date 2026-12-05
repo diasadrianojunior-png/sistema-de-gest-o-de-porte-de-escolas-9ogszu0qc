@@ -337,6 +337,46 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'estado_civil',
+    titulo: 'Estado Civil',
+    categoria: 'Cadastros de Apoio',
+    path: '/cadastros-apoio/estado-civil',
+    resumo:
+      'Cadastro dos estados civis dos profissionais, com identificação automática no padrão ESC-XXXX.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Manter os estados civis que poderão ser vinculados aos profissionais no Cadastro de Profissionais.',
+          'Valores iniciais do sistema: Solteiro(a) (ESC-0001), Casado(a) (ESC-0002), Divorciado(a) (ESC-0003), Viúvo(a) (ESC-0004), Separado(a) (ESC-0005) e União Estável (ESC-0006).',
+        ],
+      },
+      {
+        titulo: 'Atributos',
+        itens: [
+          'Identificação: gerada automaticamente pelo sistema na gravação, sequencial no padrão ESC-0001, ESC-0002... — campo somente leitura no formulário (não é digitado).',
+          'Nome do Estado Civil: texto OBRIGATÓRIO — não pode ficar vazio ou só com espaços; validado no formulário e na gravação (o banco também recusa).',
+          'Nome único: não são permitidos dois estados civis com o mesmo nome (ignora caixa e acentos).',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'O estado civil será selecionado no Cadastro de Profissionais (vínculo por profissional — coluna ainda não existente, o serviço já está preparado para ela).',
+          'Exclusão bloqueada por vínculo: estados civis em uso por profissionais não podem ser excluídos até que o vínculo seja removido — o sistema informa quantos profissionais estão vinculados.',
+          'A exclusão pede confirmação ao operador.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Pode Ver / Pode Editar pela matriz de permissões.',
+          'Inclusões, alterações e exclusões são registradas na Auditoria.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'unidades_escolares',
     titulo: 'Unidades Escolares',
     categoria: 'Cadastros Mestres',

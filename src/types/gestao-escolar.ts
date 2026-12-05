@@ -96,6 +96,14 @@ export interface Etnia {
   updated_at?: string
 }
 
+export interface EstadoCivil {
+  id: string
+  codigo?: string // ESC-0001
+  nome: string
+  created_at?: string
+  updated_at?: string
+}
+
 export interface Turma {
   id: string
   codigo?: string
@@ -329,6 +337,7 @@ export type EntidadeAuditoria =
   | 'Importação de Vagas'
   | 'Inscrição Ocupação de Funções'
   | 'Gestão de Inscritos por Edital'
+  | 'Estado Civil'
   | 'Central de Ajuda'
 
 export interface EditalMovimentacao {
@@ -375,6 +384,7 @@ export type SistemaMenuKey =
   | 'especializacoes'
   | 'genero'
   | 'etnia'
+  | 'estado_civil'
   | 'configuracao_rh'
   | 'vagas'
   | 'gera_lista_vagas_abertas'
