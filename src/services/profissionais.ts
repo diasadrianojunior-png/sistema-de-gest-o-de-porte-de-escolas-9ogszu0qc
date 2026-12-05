@@ -675,7 +675,7 @@ export async function getProfissionalPorId(id: string): Promise<Profissional | n
  * - Vagas removidas/desvinculadas deste profissional -> status ABERTA, limpando ocupante e cargo
  */
 /** Telefone opcional: texto gravado como digitado; vazio vira NULL. */
-function normalizarTelefone(valor?: string | null): string | null {
+export function normalizarTelefone(valor?: string | null): string | null {
   const v = (valor || '').trim()
   return v ? v : null
 }

@@ -1219,6 +1219,17 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         ],
       },
       {
+        titulo: 'Informações Complementares (seis colunas)',
+        itens: [
+          'A planilha pode trazer seis colunas de Informações Complementares: GENERO, ETNIA, ESTADO_CIVIL, FONE_RESIDENCIAL, FONE_CELULAR e FONE_RECADO (aceita também FONE_RECADOS).',
+          'Os cabeçalhos casam com a mesma tolerância dos demais campos (acentos, espaços, hífens, pontos e maiúsculas/minúsculas são ignorados, inclusive por "contém").',
+          'GENERO, ETNIA e ESTADO_CIVIL casam com os catálogos de Gênero, Etnia e Estado Civil, ignorando acentos e caixa; a pré-visualização sinaliza em âmbar cada valor fora do catálogo e a coluna "Só catálogo não encontrado" filtra essas linhas.',
+          'Sem marcar a opção "Criar valores de catálogo não encontrados", as linhas com valor fora do catálogo gravam o campo vazio (NULL). Com a opção marcada, o valor é criado NO CATÁLOGO correspondente (Gênero, Etnia ou Estado Civil) e vinculado ao profissional — a criação é registrada na Auditoria.',
+          'FONE_RECADO é gravado no campo "Fone de Recados" do cadastro de Profissionais. Os três telefones passam pela mesma normalização do cadastro manual (só dígitos; vazio grava NULL).',
+          'Coluna presente na planilha sobrescreve o valor atual do profissional (inclusive limpando quando vazia); coluna ausente preserva o valor existente.',
+        ],
+      },
+      {
         titulo: 'Exceções e auditoria',
         itens: [
           'A lista de exceções (tabela importacoes_profissionais_excecoes) fica navegável na própria tela para revisão, com linha, profissional e motivo.',

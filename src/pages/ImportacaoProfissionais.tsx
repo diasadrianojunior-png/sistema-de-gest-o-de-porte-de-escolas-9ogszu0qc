@@ -27,6 +27,7 @@ import { BannerCpfVazioInvalido } from '@/components/BannerCpfVazioInvalido'
 import { BarraProgressoGravacao, type EstagioGravacao } from '@/components/BarraProgressoGravacao'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { registrarAuditoria } from '@/services/auditoria'
 
@@ -74,6 +75,9 @@ export default function ImportacaoProfissionais() {
   const [resultado, setResultado] = useState<ResultadoImportacao | null>(null)
   const [lotes, setLotes] = useState<LoteImportacaoLista[]>([])
   const [excecoes, setExcecoes] = useState<ExcecaoImportacao[]>([])
+  // Checkbox do usuário: com ele marcado, a RPC cria no catálogo os valores de
+  // Gênero/Etnia/Estado Civil preenchidos na planilha que não casaram.
+  const [criarCatalogo, setCriarCatalogo] = useState(false)
   const inputArquivoRef = useRef<HTMLInputElement>(null)
 
   const temConflitoRecusavel = useMemo(
@@ -106,6 +110,7 @@ export default function ImportacaoProfissionais() {
     setConflitosPorLinha(new Map())
     setMensagemGravacao(null)
     setResultado(null)
+    setCriarCatalogo(false)
     setArquivoNome(arquivo.name)
     setArquivoSelecionado(arquivo)
     try {
@@ -143,7 +148,7 @@ export default function ImportacaoProfissionais() {
     await new Promise((r) => setTimeout(r, 350))
     setEstagioGravacao('gravando')
     try {
-      const res = await gravarImportacaoProfissionais(previa.linhas, arquivoNome)
+      const res = await gravarImportacaoProfissionais(previa.linhas, arquivoNome, criarCatalogo)
       setEstagioGravacao('registrando')
       await new Promise((r) => setTimeout(r, 250))
       setEstagioGravacao('sucesso')
@@ -177,6 +182,7 @@ export default function ImportacaoProfissionais() {
   const descartarPrevia = () => {
     setPasso('upload')
     setPrevia(null)
+    setCriarCatalogo(false)
     setConflitosCpf([])
     setConflitosPorLinha(new Map())
     setMensagemGravacao(null)
@@ -474,6 +480,43 @@ export default function ImportacaoProfissionais() {
         </div>
       )}
 
+      {previa && previa.generoNaoEncontrado > 0 && (
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          role="status"
+        >
+          <span className="font-medium">
+            {previa.generoNaoEncontrado} linha(s) com Gênero fora do catálogo
+          </span>{' '}
+          — valores: {previa.generosNaoEncontrados.join(', ')}. Sem marcar a opção abaixo, a linha
+          grava o Gênero vazio (NULL).
+        </div>
+      )}
+      {previa && previa.etniaNaoEncontrada > 0 && (
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          role="status"
+        >
+          <span className="font-medium">
+            {previa.etniaNaoEncontrada} linha(s) com Etnia fora do catálogo
+          </span>{' '}
+          — valores: {previa.etniasNaoEncontradas.join(', ')}. Sem marcar a opção abaixo, a linha
+          grava a Etnia vazia (NULL).
+        </div>
+      )}
+      {previa && previa.estadoCivilNaoEncontrado > 0 && (
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          role="status"
+        >
+          <span className="font-medium">
+            {previa.estadoCivilNaoEncontrado} linha(s) com Estado Civil fora do catálogo
+          </span>{' '}
+          — valores: {previa.estadosCivisNaoEncontrados.join(', ')}. Sem marcar a opção abaixo, a
+          linha grava o Estado Civil vazio (NULL).
+        </div>
+      )}
+
       {previa && previa.especializacoesNovas.length > 0 && (
         <div
           className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800"
@@ -524,6 +567,30 @@ export default function ImportacaoProfissionais() {
               conflitosCpfPorLinha={conflitosPorLinha}
             />
             <Separator />
+            {(previa.generoNaoEncontrado > 0 ||
+              previa.etniaNaoEncontrada > 0 ||
+              previa.estadoCivilNaoEncontrado > 0) && (
+              <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <Checkbox
+                  id="criar-catalogo-nao-encontrado"
+                  checked={criarCatalogo}
+                  onCheckedChange={(v) => setCriarCatalogo(v === true)}
+                  disabled={gravando}
+                />
+                <div className="space-y-0.5">
+                  <Label
+                    htmlFor="criar-catalogo-nao-encontrado"
+                    className="text-sm font-medium text-slate-700 cursor-pointer"
+                  >
+                    Criar valores de catálogo não encontrados
+                  </Label>
+                  <p className="text-xs text-slate-500">
+                    Marque para criar no catálogo os valores de Gênero/Etnia/Estado Civil que não
+                    casaram. Desmarcado, essas linhas gravam o campo vazio (NULL).
+                  </p>
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <Button onClick={confirmarGravacao} disabled={gravando}>
                 {gravando ? 'Gravando…' : 'Confirmar Gravação'}

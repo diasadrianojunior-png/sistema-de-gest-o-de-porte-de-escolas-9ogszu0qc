@@ -18,6 +18,9 @@ type FiltroCategoria =
   | 'periodo_fora'
   | 'nascimento_ilegivel'
   | 'esp_novas'
+  | 'catalogo_nao_encontrado'
+
+const CLASSE_SINALIZACAO = 'text-[10px] bg-amber-50 text-amber-700 border-amber-200'
 
 const ROTULO_SITUACAO_CPF: Record<SituacaoCpfLinha, string | null> = {
   OK: null,
@@ -96,6 +99,27 @@ export function PreviaImportacaoTabela({
       ).length,
     [linhas],
   )
+  const totalCatalogoNaoEncontrado = useMemo(
+    () =>
+      linhas.filter(
+        (l) => l.generoNaoEncontrado || l.etniaNaoEncontrada || l.estadoCivilNaoEncontrado,
+      ).length,
+    [linhas],
+  )
+  // Colunas de Informações Complementares presentes na planilha (para esconder
+  // colunas que a planilha sequer tem).
+  const temColunaComplementar = useMemo(
+    () => ({
+      genero: linhas.some((l) => l.tem_coluna_genero),
+      etnia: linhas.some((l) => l.tem_coluna_etnia),
+      estadoCivil: linhas.some((l) => l.tem_coluna_estado_civil),
+      foneResidencial: linhas.some((l) => l.tem_coluna_fone_residencial),
+      foneCelular: linhas.some((l) => l.tem_coluna_fone_celular),
+      foneRecado: linhas.some((l) => l.tem_coluna_fone_recado),
+    }),
+    [linhas],
+  )
+  const totalColunasComplementares = Object.values(temColunaComplementar).filter(Boolean).length
 
   const linhasFiltradas = useMemo(() => {
     if (filtro === 'excecoes') return linhas.filter((l) => l.temExcecao)
@@ -109,6 +133,10 @@ export function PreviaImportacaoTabela({
     if (filtro === 'esp_novas')
       return linhas.filter((l) =>
         l.formacoes.some((f) => f.classificacao === 'EDUCACAO_SEM_ESPECIALIDADE'),
+      )
+    if (filtro === 'catalogo_nao_encontrado')
+      return linhas.filter(
+        (l) => l.generoNaoEncontrado || l.etniaNaoEncontrada || l.estadoCivilNaoEncontrado,
       )
     return linhas
   }, [linhas, filtro])
@@ -151,6 +179,9 @@ export function PreviaImportacaoTabela({
               Só nascimento ilegível ({totalNascimentoIlegivel})
             </option>
             <option value="esp_novas">Só especializações novas ({totalEspNovas})</option>
+            <option value="catalogo_nao_encontrado">
+              Só catálogo não encontrado ({totalCatalogoNaoEncontrado})
+            </option>
           </select>
         </div>
         <div className="space-y-1.5">
@@ -205,6 +236,36 @@ export function PreviaImportacaoTabela({
               <th scope="col" className="px-3 py-2 text-left font-semibold">
                 Nascimento
               </th>
+              {temColunaComplementar.genero && (
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                  Gênero
+                </th>
+              )}
+              {temColunaComplementar.etnia && (
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                  Etnia
+                </th>
+              )}
+              {temColunaComplementar.estadoCivil && (
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                  Estado Civil
+                </th>
+              )}
+              {temColunaComplementar.foneResidencial && (
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                  Fone Residencial
+                </th>
+              )}
+              {temColunaComplementar.foneCelular && (
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                  Fone Celular
+                </th>
+              )}
+              {temColunaComplementar.foneRecado && (
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                  Fone de Recados
+                </th>
+              )}
               <th scope="col" className="px-3 py-2 text-left font-semibold">
                 Exceção
               </th>
@@ -213,7 +274,10 @@ export function PreviaImportacaoTabela({
           <tbody>
             {linhasPagina.length === 0 && (
               <tr className="border-t border-slate-100">
-                <td colSpan={11} className="px-3 py-4 text-center text-slate-500">
+                <td
+                  colSpan={11 + totalColunasComplementares}
+                  className="px-3 py-4 text-center text-slate-500"
+                >
                   Nenhuma linha nesta categoria.
                 </td>
               </tr>
@@ -360,6 +424,64 @@ export function PreviaImportacaoTabela({
                       <span className="text-slate-400">—</span>
                     )}
                   </td>
+                  {temColunaComplementar.genero && (
+                    <td className="px-3 py-1.5">
+                      {l.genero_nome ? (
+                        <span className="text-slate-700">{l.genero_nome}</span>
+                      ) : null}
+                      {l.generoNaoEncontrado && (
+                        <Badge variant="outline" className={`ml-1 ${CLASSE_SINALIZACAO}`}>
+                          Fora do catálogo
+                        </Badge>
+                      )}
+                      {!l.genero_nome && !l.generoNaoEncontrado && (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                  )}
+                  {temColunaComplementar.etnia && (
+                    <td className="px-3 py-1.5">
+                      {l.etnia_nome ? <span className="text-slate-700">{l.etnia_nome}</span> : null}
+                      {l.etniaNaoEncontrada && (
+                        <Badge variant="outline" className={`ml-1 ${CLASSE_SINALIZACAO}`}>
+                          Fora do catálogo
+                        </Badge>
+                      )}
+                      {!l.etnia_nome && !l.etniaNaoEncontrada && (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                  )}
+                  {temColunaComplementar.estadoCivil && (
+                    <td className="px-3 py-1.5">
+                      {l.estado_civil_nome ? (
+                        <span className="text-slate-700">{l.estado_civil_nome}</span>
+                      ) : null}
+                      {l.estadoCivilNaoEncontrado && (
+                        <Badge variant="outline" className={`ml-1 ${CLASSE_SINALIZACAO}`}>
+                          Fora do catálogo
+                        </Badge>
+                      )}
+                      {!l.estado_civil_nome && !l.estadoCivilNaoEncontrado && (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                  )}
+                  {temColunaComplementar.foneResidencial && (
+                    <td className="px-3 py-1.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      {l.fone_residencial || <span className="text-slate-400">—</span>}
+                    </td>
+                  )}
+                  {temColunaComplementar.foneCelular && (
+                    <td className="px-3 py-1.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      {l.fone_celular || <span className="text-slate-400">—</span>}
+                    </td>
+                  )}
+                  {temColunaComplementar.foneRecado && (
+                    <td className="px-3 py-1.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      {l.fone_recado || <span className="text-slate-400">—</span>}
+                    </td>
+                  )}
                   <td className="px-3 py-1.5">
                     {l.temExcecao ? (
                       <Badge variant="outline" className="text-[10px] bg-red-50 text-red-700">

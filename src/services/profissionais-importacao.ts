@@ -12,6 +12,7 @@
  */
 
 import { supabase } from '@/lib/supabase/client'
+import type { Json } from '@/lib/supabase/types'
 import { getUsuarioAtualParaAuditoria } from '@/services/auditoria'
 import {
   processarCelulaTitulo,
@@ -91,6 +92,18 @@ export interface LinhaProfissionalXlsx {
   fone_celular: string
   /** Telefone de recados normalizado; '' quando a coluna está ausente ou vazia. */
   fone_recado: string
+  /**
+   * true quando a planilha TEM a coluna correspondente (mesmo que a célula esteja
+   * vazia). A RPC decide sobrescrever × preservar pela PRESENÇA da chave no
+   * payload (v_linha ? 'genero'): sem a coluna na planilha, o valor atual do
+   * profissional é preservado; com a coluna, sobrescreve (vazio → NULL).
+   */
+  tem_coluna_genero: boolean
+  tem_coluna_etnia: boolean
+  tem_coluna_estado_civil: boolean
+  tem_coluna_fone_residencial: boolean
+  tem_coluna_fone_celular: boolean
+  tem_coluna_fone_recado: boolean
   /** Gênero preenchido na planilha mas não resolvido no catálogo (sinalizado na prévia). */
   generoNaoEncontrado: boolean
   /** Etnia preenchida na planilha mas não resolvida no catálogo (sinalizado na prévia). */
@@ -712,11 +725,19 @@ export async function previaImportacaoProfissionais(
     const generoBruto = valor(colunas.genero)
     const etniaBruta = valor(colunas.etnia)
     const estadoCivilBruto = valor(colunas.estadoCivil)
+    const colunasInfoComplementar = {
+      genero: colunas.genero !== undefined,
+      etnia: colunas.etnia !== undefined,
+      estadoCivil: colunas.estadoCivil !== undefined,
+      foneResidencial: colunas.foneResidencial !== undefined,
+      foneCelular: colunas.foneCelular !== undefined,
+      foneRecado: colunas.foneRecado !== undefined,
+    }
     // normalizarTelefone é a MESMA função de salvarProfissional (cadastro manual);
     // vazio/ausente volta como '' e grava NULL (a RPC trata '').
-    const foneResidencial = normalizarTelefone(valor(colunas.foneResidencial))
-    const foneCelular = normalizarTelefone(valor(colunas.foneCelular))
-    const foneRecado = normalizarTelefone(valor(colunas.foneRecado))
+    const foneResidencial = normalizarTelefone(valor(colunas.foneResidencial)) ?? ''
+    const foneCelular = normalizarTelefone(valor(colunas.foneCelular)) ?? ''
+    const foneRecado = normalizarTelefone(valor(colunas.foneRecado)) ?? ''
     // Data de Nascimento: lida da planilha e convertida para AAAA-MM-DD com o
     // mesmo converterDataPlanilha das demais datas (dd/mm/aaaa, ISO e serial).
     const nascimentoBruto = valor(colunas.nascimento)
@@ -787,6 +808,14 @@ export async function previaImportacaoProfissionais(
         existente.fone_residencial = foneResidencial
       if (foneCelular && !existente.fone_celular) existente.fone_celular = foneCelular
       if (foneRecado && !existente.fone_recado) existente.fone_recado = foneRecado
+      // Coluna presente em qualquer linha repetida do mesmo profissional:
+      // a chave vai no payload (a RPC sobrescreve/limpa nesse caso).
+      if (colunas.genero !== undefined) existente.tem_coluna_genero = true
+      if (colunas.etnia !== undefined) existente.tem_coluna_etnia = true
+      if (colunas.estadoCivil !== undefined) existente.tem_coluna_estado_civil = true
+      if (colunas.foneResidencial !== undefined) existente.tem_coluna_fone_residencial = true
+      if (colunas.foneCelular !== undefined) existente.tem_coluna_fone_celular = true
+      if (colunas.foneRecado !== undefined) existente.tem_coluna_fone_recado = true
       if (unidade && !existente.unidade_nome) existente.unidade_nome = unidade
       if (cpf && !existente.cpf) existente.cpf = cpf
       for (let k = 0; k < 3; k++) {
@@ -842,6 +871,12 @@ export async function previaImportacaoProfissionais(
         generoNaoEncontrado: false,
         etniaNaoEncontrada: false,
         estadoCivilNaoEncontrado: false,
+        tem_coluna_genero: colunasInfoComplementar.genero,
+        tem_coluna_etnia: colunasInfoComplementar.etnia,
+        tem_coluna_estado_civil: colunasInfoComplementar.estadoCivil,
+        tem_coluna_fone_residencial: colunasInfoComplementar.foneResidencial,
+        tem_coluna_fone_celular: colunasInfoComplementar.foneCelular,
+        tem_coluna_fone_recado: colunasInfoComplementar.foneRecado,
       })
     }
   }
@@ -936,6 +971,12 @@ export async function previaImportacaoProfissionais(
       temEspecialidadeAtribuida: temEspecialidade,
       temExcecao,
       situacaoCpf: situacaoCpfDaLinha(grp.cpf),
+      tem_coluna_genero: grp.tem_coluna_genero,
+      tem_coluna_etnia: grp.tem_coluna_etnia,
+      tem_coluna_estado_civil: grp.tem_coluna_estado_civil,
+      tem_coluna_fone_residencial: grp.tem_coluna_fone_residencial,
+      tem_coluna_fone_celular: grp.tem_coluna_fone_celular,
+      tem_coluna_fone_recado: grp.tem_coluna_fone_recado,
       genero_resolvido_id: genero?.id ?? null,
       etnia_resolvida_id: etnia?.id ?? null,
       estado_civil_resolvido_id: estadoCivil?.id ?? null,
@@ -1037,6 +1078,7 @@ function resumirErro(msg: string): string {
 export async function gravarImportacaoProfissionais(
   linhas: LinhaPreviaImportacao[],
   arquivoNome: string,
+  criarCatalogo = false,
 ): Promise<ResultadoImportacao> {
   // Rede de segurança no cliente (a recusa real é a RPC): CPF preenchido com
   // dígito verificador inválido NÃO vai para o servidor — o usuário vê a
@@ -1055,57 +1097,77 @@ export async function gravarImportacaoProfissionais(
         'Corrija a planilha e importe novamente.',
     )
   }
-  const payload = linhas.map((l) => ({
-    nome: l.nome,
-    email: l.email,
-    unidade_nome: l.unidade_nome,
-    cpf: l.cpf,
-    linha: String(l.linha),
-    cargos: l.cargos,
-    codigos_sama: l.codigos_sama,
-    // Código SAMA escalar (primeiro da planilha) — é o campo que a RPC lê
-    // (v_linha->>'codigo_sama'); sem ele gravaria o fallback SEM-SAMA-<hash>.
-    codigo_sama: l.codigos_sama[0] ?? '',
-    // Status da planilha normalizado (vazio/ilegível → a RPC assume 'PS').
-    status: l.status ?? '',
-    // Período de fixação (catálogo Manhã/Tarde/Integral/Noite) ou vazio.
-    periodo_fixacao: l.periodo_fixacao,
-    // Matrícula(s) + data de ingresso: [{matricula, data 'AAAA-MM-DD' | null}]
-    matriculas: l.matriculas,
-    // Data de nascimento ('AAAA-MM-DD' ou vazio) — a RPC grava no INSERT e,
-    // no caminho de atualização, só preenche quando o campo está vazio.
-    data_nascimento: l.data_nascimento ?? '',
-    // Informações complementares: ids resolvidos na prévia contra o catálogo
-    // carregado do banco (nunca um id que não veio de lá) e telefones
-    // normalizados no parser ('' = vazio/ausente → NULL na RPC).
-    genero_id: l.genero_resolvido_id,
-    etnia_id: l.etnia_resolvida_id,
-    estado_civil_id: l.estado_civil_resolvido_id,
-    fone_residencial: l.fone_residencial,
-    fone_celular: l.fone_celular,
-    fone_recados: l.fone_recado,
-    formacoes: l.formacoes
-      .filter((f) => f.classificacao !== 'INVALIDO_EXCECAO')
-      .map((f) => ({
-        titulo: f.titulo,
-        horas: f.horas,
-        observacao: f.observacao,
-        original: f.original,
-        ordem: f.ordem,
-        // Título educacional sem casamento claro cria especialização nova
-        // no catálogo (flag lida pela RPC); casamento claro não cria.
-        criar_especializacao_nova: f.classificacao === 'EDUCACAO_SEM_ESPECIALIDADE',
-        especialidade_nome: f.especialidade,
-      })),
-    excecoes: l.formacoes
-      .filter((f) => f.classificacao === 'INVALIDO_EXCECAO')
-      .map((f) => ({ original: f.original, motivo: f.motivoExcecao ?? '' })),
-  }))
+  const payload = linhas.map((l) => {
+    // Informações complementares: a RPC decide sobrescrever × preservar pela
+    // PRESENÇA da chave no JSON (v_linha ? 'genero'). A chave só entra quando a
+    // coluna existe na planilha — sem a coluna, o valor atual do profissional
+    // é preservado; com a coluna, sobrescreve (vazio → NULL).
+    const linhaPayload: Record<string, unknown> = {
+      nome: l.nome,
+      email: l.email,
+      unidade_nome: l.unidade_nome,
+      cpf: l.cpf,
+      linha: String(l.linha),
+      cargos: l.cargos,
+      codigos_sama: l.codigos_sama,
+      // Código SAMA escalar (primeiro da planilha) — é o campo que a RPC lê
+      // (v_linha->>'codigo_sama'); sem ele gravaria o fallback SEM-SAMA-<hash>.
+      codigo_sama: l.codigos_sama[0] ?? '',
+      // Status da planilha normalizado (vazio/ilegível → a RPC assume 'PS').
+      status: l.status ?? '',
+      // Período de fixação (catálogo Manhã/Tarde/Integral/Noite) ou vazio.
+      periodo_fixacao: l.periodo_fixacao,
+      // Matrícula(s) + data de ingresso: [{matricula, data 'AAAA-MM-DD' | null}]
+      matriculas: l.matriculas,
+      // Data de nascimento ('AAAA-MM-DD' ou vazio) — a RPC grava no INSERT e,
+      // no caminho de atualização, só preenche quando o campo está vazio.
+      data_nascimento: l.data_nascimento ?? '',
+      formacoes: l.formacoes
+        .filter((f) => f.classificacao !== 'INVALIDO_EXCECAO')
+        .map((f) => ({
+          titulo: f.titulo,
+          horas: f.horas,
+          observacao: f.observacao,
+          original: f.original,
+          ordem: f.ordem,
+          // Título educacional sem casamento claro cria especialização nova
+          // no catálogo (flag lida pela RPC); casamento claro não cria.
+          criar_especializacao_nova: f.classificacao === 'EDUCACAO_SEM_ESPECIALIDADE',
+          especialidade_nome: f.especialidade,
+        })),
+      excecoes: l.formacoes
+        .filter((f) => f.classificacao === 'INVALIDO_EXCECAO')
+        .map((f) => ({ original: f.original, motivo: f.motivoExcecao ?? '' })),
+    }
+    // Ids resolvidos na prévia contra o catálogo carregado do banco (nunca um
+    // id que não veio de lá) + nome cru da planilha (a RPC revalida o fold e,
+    // com criar_catalogo, cria o valor faltante).
+    if (l.tem_coluna_genero) {
+      linhaPayload.genero = l.genero_nome
+      linhaPayload.genero_id = l.genero_resolvido_id ?? ''
+    }
+    if (l.tem_coluna_etnia) {
+      linhaPayload.etnia = l.etnia_nome
+      linhaPayload.etnia_id = l.etnia_resolvida_id ?? ''
+    }
+    if (l.tem_coluna_estado_civil) {
+      linhaPayload.estado_civil = l.estado_civil_nome
+      linhaPayload.estado_civil_id = l.estado_civil_resolvido_id ?? ''
+    }
+    // FONE_RECADO (singular na planilha) grava em profissionais.fone_recados.
+    if (l.tem_coluna_fone_residencial) linhaPayload.fone_residencial = l.fone_residencial
+    if (l.tem_coluna_fone_celular) linhaPayload.fone_celular = l.fone_celular
+    if (l.tem_coluna_fone_recado) linhaPayload.fone_recado = l.fone_recado
+    // Checkbox global do usuário: a RPC cria no catálogo o valor de Gênero/
+    // Etnia/Estado Civil que não casou (por linha, para simplicidade).
+    if (criarCatalogo) linhaPayload.criar_catalogo = true
+    return linhaPayload
+  })
 
   const usuario = await getUsuarioAtualParaAuditoria()
   const { data, error } = await supabase.rpc('importar_profissionais_lote', {
     p_arquivo_nome: arquivoNome,
-    p_linhas: payload,
+    p_linhas: payload as unknown as Json,
     p_usuario_nome: usuario.nome,
     p_usuario_email: usuario.email,
   })
