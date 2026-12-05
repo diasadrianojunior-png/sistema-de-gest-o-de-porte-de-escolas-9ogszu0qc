@@ -49,8 +49,21 @@ import {
   updateFuncao,
   deleteFuncao,
 } from '@/services/apoio'
-import { Cargo, Funcao } from '@/types/gestao-escolar'
+import {
+  Cargo,
+  Funcao,
+  OPCOES_PROCESSO_OCUPACAO,
+  ProcessoOcupacaoFuncao,
+  rotuloProcessoOcupacao,
+} from '@/types/gestao-escolar'
 import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 export default function Funcoes() {
   const { isAdmin, canEdit } = useAuth()
@@ -68,6 +81,7 @@ export default function Funcoes() {
   const [funcaoFormNome, setFuncaoFormNome] = useState('')
   const [selectedCargoIds, setSelectedCargoIds] = useState<string[]>([])
   const [searchChecklist, setSearchChecklist] = useState('')
+  const [processoOcupacao, setProcessoOcupacao] = useState<ProcessoOcupacaoFuncao | ''>('')
 
   // Diálogo de criação rápida de cargo a partir de Funções
   const [openNovoCargoDialog, setOpenNovoCargoDialog] = useState(false)
@@ -112,6 +126,7 @@ export default function Funcoes() {
     setFuncaoFormNome('')
     setSelectedCargoIds([])
     setSearchChecklist('')
+    setProcessoOcupacao('')
     setOpenFuncaoDialog(true)
   }
 
@@ -125,6 +140,9 @@ export default function Funcoes() {
       .filter((id) => idsCargosAtivos.has(id))
     setSelectedCargoIds(idsVinculadosValidos)
     setSearchChecklist('')
+    // Recarrega o valor salvo: códigos desconhecidos (legado) caem na opção vazia
+    const salvo = (funcao.processo_ocupacao || '') as ProcessoOcupacaoFuncao | ''
+    setProcessoOcupacao(OPCOES_PROCESSO_OCUPACAO.some((o) => o.codigo === salvo) ? salvo : '')
     setOpenFuncaoDialog(true)
   }
 
@@ -219,12 +237,14 @@ export default function Funcoes() {
         await updateFuncao(editingFuncao.id, {
           nome: funcaoFormNome.trim(),
           cargo_ids: cargoIdsFiltrados,
+          processo_ocupacao: processoOcupacao || null,
         })
         toast({ title: 'Sucesso', description: 'Função atualizada com sucesso!' })
       } else {
         await createFuncao({
           nome: funcaoFormNome.trim(),
           cargo_ids: cargoIdsFiltrados,
+          processo_ocupacao: processoOcupacao || null,
         })
         toast({ title: 'Sucesso', description: 'Função cadastrada com sucesso!' })
       }
@@ -372,6 +392,7 @@ export default function Funcoes() {
                     <th className="py-3 px-4 font-medium w-28">Código</th>
                     <th className="py-3 px-4 font-medium w-64">Nome da Função</th>
                     <th className="py-3 px-4 font-medium">Cargos que Podem Exercer</th>
+                    <th className="py-3 px-4 font-medium">Processo de Ocupação de Funções</th>
                     <th className="py-3 px-4 font-medium text-right w-36">Ações</th>
                   </tr>
                 </thead>
@@ -432,6 +453,13 @@ export default function Funcoes() {
                               </div>
                             )
                           })()}
+                        </td>
+
+                        {/* Processo de Ocupação de Funções (opcional — vazio quando nulo) */}
+                        <td className="py-3 px-4 text-sm text-slate-700">
+                          {rotuloProcessoOcupacao(f.processo_ocupacao) || (
+                            <span className="text-slate-400">—</span>
+                          )}
                         </td>
 
                         {/* Ações */}
@@ -627,6 +655,49 @@ export default function Funcoes() {
               </div>
             </div>
 
+            {/* CARD: Função participa do Processo de Ocupação de Funções (atributo opcional) */}
+            <Card className="border border-slate-200 shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                  <Layers className="w-4 h-4 text-blue-600" />
+                  Função participa do Processo de Ocupação de Funções
+                </CardTitle>
+                <CardDescription className="text-[11px]">
+                  Opcional. Define se — e como — esta função participa do processo; usado como
+                  filtro e regra de negócio nos módulos de ocupação de funções.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="f-processo-ocupacao"
+                    className="text-xs font-semibold uppercase tracking-wider text-slate-600"
+                  >
+                    Processo de Ocupação
+                  </Label>
+                  <Select
+                    value={processoOcupacao}
+                    onValueChange={(v) => setProcessoOcupacao(v as ProcessoOcupacaoFuncao | '')}
+                  >
+                    <SelectTrigger id="f-processo-ocupacao" className="w-full">
+                      <SelectValue placeholder="— Não participa —" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NAO_PARTICIPA">— Não participa —</SelectItem>
+                      {OPCOES_PROCESSO_OCUPACAO.map((opcao) => (
+                        <SelectItem key={opcao.codigo} value={opcao.codigo}>
+                          {opcao.rotulo}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-slate-500">
+                    Deixe "— Não participa —" para gravar o atributo vazio (nulo).
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Rodapé de ações — posicionado estritamente abaixo do checklist no fluxo natural */}
             <DialogFooter className="pt-4 border-t border-slate-200 mt-4 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0">
               <Button
@@ -692,6 +763,17 @@ export default function Funcoes() {
                 </span>
                 <p className="text-sm font-semibold text-slate-900 bg-white p-2.5 rounded-md border border-slate-200">
                   {viewingFuncao.nome}
+                </p>
+              </div>
+
+              <div>
+                <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block mb-1">
+                  Processo de Ocupação de Funções
+                </span>
+                <p className="text-sm font-medium text-slate-900 bg-white p-2.5 rounded-md border border-slate-200">
+                  {rotuloProcessoOcupacao(viewingFuncao.processo_ocupacao) || (
+                    <span className="text-slate-400">Não participa</span>
+                  )}
                 </p>
               </div>
 

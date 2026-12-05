@@ -123,6 +123,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Identificador do registro: gerado automaticamente pelo sistema.',
           'Nome da função: texto obrigatório.',
           'Vínculo Função x Cargo: seleção dinâmica — apenas os cargos cadastrados no módulo Cargos são ofertados.',
+          'Card "Função participa do Processo de Ocupação de Funções" (opcional): define se — e como — a função participa do processo de ocupação de funções. Opções (gravadas como código estável no banco): "Professor de EJA" (EJA); "Professor(a) de Sala de Recursos Multifuncionais" (SRM); "Professor(a) de Classe Especial" (CLASSE_ESPECIAL); "Professor(a) NAEE" (NAEE); "Professor(a) de Apoio Pedagógico" (APOIO_PEDAGOGICO); "Professor(a) Readaptado(a)" (READAPTADO). A opção "— Não participa —" (padrão) grava o campo nulo e não é bloqueada por validação; funções antigas permanecem nulas e carregam sem erro.',
         ],
       },
       {

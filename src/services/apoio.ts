@@ -1,5 +1,13 @@
 import { supabase } from '@/lib/supabase/client'
-import { AnoSerie, Cargo, Etapa, Funcao, MunicipioRede, TipoEscola } from '@/types/gestao-escolar'
+import {
+  AnoSerie,
+  Cargo,
+  Etapa,
+  Funcao,
+  MunicipioRede,
+  ProcessoOcupacaoFuncao,
+  TipoEscola,
+} from '@/types/gestao-escolar'
 import { registrarAuditoria } from './auditoria'
 
 const db = supabase as any
@@ -279,11 +287,13 @@ export const deleteCargo = async (id: string): Promise<void> => {
 export interface CreateFuncaoInput {
   nome: string
   cargo_ids: string[]
+  processo_ocupacao?: ProcessoOcupacaoFuncao | null
 }
 
 export interface UpdateFuncaoInput {
   nome: string
   cargo_ids: string[]
+  processo_ocupacao?: ProcessoOcupacaoFuncao | null
 }
 
 export const getFuncoes = async (): Promise<Funcao[]> => {
@@ -346,10 +356,10 @@ export const getFuncoes = async (): Promise<Funcao[]> => {
 }
 
 export const createFuncao = async (input: CreateFuncaoInput): Promise<Funcao> => {
-  // 1. Inserir a função
+  // 1. Inserir a função (processo_ocupacao: nulo quando não escolhido — atributo opcional)
   const { data, error } = await db
     .from('funcoes')
-    .insert([{ nome: input.nome.trim() }])
+    .insert([{ nome: input.nome.trim(), processo_ocupacao: input.processo_ocupacao ?? null }])
     .select()
     .single()
 
@@ -406,10 +416,14 @@ export const createFuncao = async (input: CreateFuncaoInput): Promise<Funcao> =>
 }
 
 export const updateFuncao = async (id: string, input: UpdateFuncaoInput): Promise<Funcao> => {
-  // 1. Atualizar nome da função
+  // 1. Atualizar nome e processo de ocupação da função (nulo quando não escolhido)
   const { data, error } = await db
     .from('funcoes')
-    .update({ nome: input.nome.trim(), updated_at: new Date().toISOString() })
+    .update({
+      nome: input.nome.trim(),
+      processo_ocupacao: input.processo_ocupacao ?? null,
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', id)
     .select()
     .single()

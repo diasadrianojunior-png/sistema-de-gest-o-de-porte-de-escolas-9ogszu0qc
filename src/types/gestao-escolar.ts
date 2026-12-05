@@ -31,12 +31,45 @@ export interface Cargo {
   updated_at?: string
 }
 
+/**
+ * Processo de Ocupação de Funções — códigos estáveis (enum do banco: processo_ocupacao_funcao).
+ * Fonte única de código→rótulo para todos os módulos (vagas, editais, importação) filtrarem/rotularem.
+ */
+export type ProcessoOcupacaoFuncao =
+  | 'EJA'
+  | 'SRM'
+  | 'CLASSE_ESPECIAL'
+  | 'NAEE'
+  | 'APOIO_PEDAGOGICO'
+  | 'READAPTADO'
+
+/** Ordem exata de exibição das opções, com código e rótulo. */
+export const OPCOES_PROCESSO_OCUPACAO: ReadonlyArray<{
+  codigo: ProcessoOcupacaoFuncao
+  rotulo: string
+}> = [
+  { codigo: 'EJA', rotulo: 'Professor de EJA' },
+  { codigo: 'SRM', rotulo: 'Professor(a) de Sala de Recursos Multifuncionais' },
+  { codigo: 'CLASSE_ESPECIAL', rotulo: 'Professor(a) de Classe Especial' },
+  { codigo: 'NAEE', rotulo: 'Professor(a) NAEE' },
+  { codigo: 'APOIO_PEDAGOGICO', rotulo: 'Professor(a) de Apoio Pedagógico' },
+  { codigo: 'READAPTADO', rotulo: 'Professor(a) Readaptado(a)' },
+]
+
+/** Rótulo de exibição para um código salvo (string vinda do banco); '' quando nulo/desconhecido. */
+export const rotuloProcessoOcupacao = (valor: string | null | undefined): string => {
+  if (!valor) return ''
+  return OPCOES_PROCESSO_OCUPACAO.find((o) => o.codigo === valor)?.rotulo || ''
+}
+
 export interface Funcao {
   id: string
   codigo?: string
   nome: string
   descricao?: string | null
   exige_autorizacao_semed?: boolean | null
+  /** Participação no Processo de Ocupação de Funções; null = não participa / não informado. */
+  processo_ocupacao?: ProcessoOcupacaoFuncao | null
   ativo?: boolean | null
   created_at?: string
   updated_at?: string
