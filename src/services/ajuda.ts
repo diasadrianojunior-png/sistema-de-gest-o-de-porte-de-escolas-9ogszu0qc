@@ -51,7 +51,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Tela inicial: ao abrir/entrar no sistema (login ou acesso direto à raiz), o usuário cai sempre no Painel de Início.',
           'Barra lateral (menu): ao abrir o sistema, a sidebar inicia sempre RECOLHIDA — sem persistência da última posição entre sessões.',
-          'Grupos de menu: todos os grupos (Cadastros de Apoio, Cadastros Mestres, Administração do Sistema) iniciam sempre FECHADOS/recolhidos — nenhum grupo fica expandido por padrão.',
+          'Grupos de menu: todos os grupos (Cadastros de Apoio, Cadastros Mestres, Ocupação de Funções, Distribuição, Movimentação e Administração do Sistema) iniciam sempre FECHADOS/recolhidos — nenhum grupo fica expandido por padrão.',
           'Durante a sessão, o operador pode expandir/recolher a sidebar e os grupos à vontade: o estado escolhido vale apenas até fechar/recarregar o sistema.',
         ],
       },
@@ -908,7 +908,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Um usuário só pode se inscrever UMA vez em cada edital (bloqueio no banco, com mensagem amigável na tela); para trocar a inscrição, cancele a atual e inscreva-se de novo.',
           'A fase de inscrição é revalidada no momento de salvar: se o período encerrou enquanto a tela estava aberta, a inscrição é recusada.',
-          'Os editais disponíveis vêm do módulo Editais de Movimentação (Cadastros Mestres); um edital sem período aberto hoje não aparece na lista.',
+          'Os editais disponíveis vêm do módulo Editais de Movimentação (grupo Movimentação); um edital sem período aberto hoje não aparece na lista.',
           'O Cargo do candidato é identificado pelo vínculo do e-mail do usuário logado com o e-mail do Profissional e o cargo registrado em seu vínculo de vaga (profissional_vagas) — o MESMO mecanismo da Manifestação de Interesse na Movimentação.',
           'O candidato SÓ VÊ e SÓ PODE SE INSCREVER em editais que contenham o cargo dele na lista "Cargo(s) do Edital" (tabela auxiliar do Edital). Candidato sem cargo identificado ou sem edital compatível vê o aviso "Nenhum edital aberto para o seu cargo".',
           'A compatibilidade de cargo é validada NO SERVIDOR no momento de salvar (RPC inscrever_em_edital): mesmo contornando a tela, uma inscrição em edital que não contempla o cargo do candidato é RECUSADA, com mensagem amigável e registro na Auditoria.',
@@ -1120,7 +1120,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     categoria: 'Cadastros Mestres',
     path: '/processamento/migracao-vagas',
     resumo:
-      'Processamento que copia todas as Vagas de cada Unidade Escolar do Ano Letivo de Origem para o Ano Letivo de Destino, gerando novos registros ou EDITANDO os já existentes na mesma unidade, e leva junto os Profissionais vinculados somente dos Cargos com "Permite Migração de Profissionais deste Cargo" = Sim.',
+      'Rotina que copia todas as Vagas de cada Unidade Escolar do Ano Letivo de Origem para o Ano Letivo de Destino, gerando novos registros ou EDITANDO os já existentes na mesma unidade, e leva junto os Profissionais vinculados somente dos Cargos com "Permite Migração de Profissionais deste Cargo" = Sim.',
     secoes: [
       {
         titulo: 'Objetivo',

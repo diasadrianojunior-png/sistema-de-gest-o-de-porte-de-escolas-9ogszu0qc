@@ -37,6 +37,7 @@ import {
   HandHeart,
   FileSpreadsheet,
   Table2,
+  Upload,
   CalendarClock,
   PenLine,
   VenusAndMars,
