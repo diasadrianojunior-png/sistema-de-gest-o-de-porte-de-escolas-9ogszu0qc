@@ -516,6 +516,23 @@ export default function Layout() {
                               <span>Gênero</span>
                             </NavLink>
                           )}
+
+                          {canViewEtnia && (
+                            <NavLink
+                              to="/cadastros-apoio/etnia"
+                              onClick={() => setApoioPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isEtniaActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Users
+                                className={`w-4 h-4 shrink-0 ${isEtniaActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Etnia</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
