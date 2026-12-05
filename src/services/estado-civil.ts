@@ -38,24 +38,14 @@ export async function getEstadosCivis(): Promise<EstadoCivil[]> {
 }
 
 /**
- * Conta quantos profissionais usam o estado civil.
+ * Conta quantos profissionais usam o estado civil (profissionais.estado_civil_id).
  * Regra permanente do sistema: exclusão bloqueada quando há referência.
- * A coluna de vínculo (profissionais.estado_civil_id) ainda não existe — o
- * serviço já está preparado para quando ela for criada (mesma abordagem do
- * Etnia antes de profissionais.etnia_id).
  */
 export async function contarReferenciasEstadoCivil(id: string): Promise<number> {
-  // A coluna de vínculo (profissionais.estado_civil_id) ainda não existe no banco
-  // (confirmado por query em information_schema). Quando ela for criada em uma
-  // migração futura — mesma abordagem de profissionais.etnia_id no Etnia — basta
-  // trocar esta constante por 'estado_civil_id' e a exclusão volta a ser bloqueada.
-  const COLUNA_VINCULO_PROFISSIONAIS: string | null = null
-  if (!COLUNA_VINCULO_PROFISSIONAIS) return 0
-
   const { count, error } = await (supabase as any)
     .from('profissionais')
     .select('id', { count: 'exact', head: true })
-    .eq(COLUNA_VINCULO_PROFISSIONAIS, id)
+    .eq('estado_civil_id', id)
 
   if (error) {
     console.error('Erro ao contar referências do estado civil:', error)

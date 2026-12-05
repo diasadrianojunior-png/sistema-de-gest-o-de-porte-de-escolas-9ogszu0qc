@@ -355,6 +355,18 @@ export interface SalvarProfissionalInput {
   periodo_fixacao?: string | null
   /** Número de dias afastado sem remuneração: OPCIONAL, número INTEIRO não negativo (nulo = sem valor) */
   dias_afastado_sem_remuneracao?: number | null
+  /** Informações Complementares (todos OPCIONAIS): id do catálogo de Gênero (conferido no banco) */
+  genero_id?: string | null
+  /** Informações Complementares (OPCIONAL): id do catálogo de Etnia */
+  etnia_id?: string | null
+  /** Informações Complementares (OPCIONAL): id do catálogo de Estado Civil */
+  estado_civil_id?: string | null
+  /** Informações Complementares (OPCIONAL): texto livre, gravado como digitado ou NULL se vazio */
+  fone_residencial?: string | null
+  /** Informações Complementares (OPCIONAL): texto livre, gravado como digitado ou NULL se vazio */
+  fone_celular?: string | null
+  /** Informações Complementares (OPCIONAL): texto livre, gravado como digitado ou NULL se vazio */
+  fone_recados?: string | null
   /** Código do Profissional no SAMA: OBRIGATÓRIO e ÚNICO entre os profissionais */
   codigo_sama?: string
   /** Matrícula(s): OBRIGATÓRIO (ao menos uma), múltiplo, sem repetição */
@@ -662,6 +674,30 @@ export async function getProfissionalPorId(id: string): Promise<Profissional | n
  * - Vagas atribuídas com ocupante -> status OCUPADA, servidor_id, nome_ocupante, cargo_id
  * - Vagas removidas/desvinculadas deste profissional -> status ABERTA, limpando ocupante e cargo
  */
+/** Telefone opcional: texto gravado como digitado; vazio vira NULL. */
+function normalizarTelefone(valor?: string | null): string | null {
+  const v = (valor || '').trim()
+  return v ? v : null
+}
+
+/**
+ * Confere se o id existe no catálogo (Gênero, Etnia, Estado Civil) e devolve o nome.
+ * Id vazio = campo opcional (devolve null). Id que não existe = recusa.
+ */
+async function resolverNomeCatalogo(
+  tabela: 'generos' | 'etnias' | 'estados_civis',
+  id: string | null,
+  rotulo: string,
+): Promise<string | null> {
+  if (!id) return null
+  const { data, error } = await (db as any).from(tabela).select('nome').eq('id', id).maybeSingle()
+  if (error) throw error
+  if (!data) {
+    throw new Error(`${rotulo} informado não existe no cadastro. Selecione uma opção válida.`)
+  }
+  return (data as { nome: string }).nome
+}
+
 export async function salvarProfissional(input: SalvarProfissionalInput): Promise<Profissional> {
   const isEdicao = Boolean(input.id)
 
@@ -764,6 +800,17 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     )
   }
 
+  // Informações Complementares: todos OPCIONAIS; ids de catálogo conferidos antes de gravar
+  const generoId = input.genero_id || null
+  const etniaId = input.etnia_id || null
+  const estadoCivilId = input.estado_civil_id || null
+  const nomeGenero = await resolverNomeCatalogo('generos', generoId, 'Gênero')
+  const nomeEtnia = await resolverNomeCatalogo('etnias', etniaId, 'Etnia')
+  const nomeEstadoCivil = await resolverNomeCatalogo('estados_civis', estadoCivilId, 'Estado civil')
+  const foneResidencial = normalizarTelefone(input.fone_residencial)
+  const foneCelular = normalizarTelefone(input.fone_celular)
+  const foneRecados = normalizarTelefone(input.fone_recados)
+
   // 1. Inserir ou atualizar na tabela 'profissionais'
   let profissionalSalvo: Profissional
 
@@ -786,6 +833,12 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         matriculas: matriculasNormalizadas,
         matriculas_admissoes: matriculasAdmissoesNormalizadas,
         status_profissional: input.status_profissional,
+        genero_id: generoId,
+        etnia_id: etniaId,
+        estado_civil_id: estadoCivilId,
+        fone_residencial: foneResidencial,
+        fone_celular: foneCelular,
+        fone_recados: foneRecados,
         arquivos_comprobatorios: input.arquivos_comprobatorios || [],
         updated_at: new Date().toISOString(),
       })
@@ -817,6 +870,12 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         matriculas: matriculasNormalizadas,
         matriculas_admissoes: matriculasAdmissoesNormalizadas,
         status_profissional: input.status_profissional,
+        genero_id: generoId,
+        etnia_id: etniaId,
+        estado_civil_id: estadoCivilId,
+        fone_residencial: foneResidencial,
+        fone_celular: foneCelular,
+        fone_recados: foneRecados,
         arquivos_comprobatorios: input.arquivos_comprobatorios || [],
       })
       .select('*, unidade_escolar:unidades_escolares(*)')
@@ -1104,6 +1163,12 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
         matriculas: profissionalAnterior.matriculas || [],
         matriculas_admissoes: matriculasAdmissoesAnteriores,
         status_profissional: profissionalAnterior.status_profissional || null,
+        genero_id: profissionalAnterior.genero_id || null,
+        etnia_id: profissionalAnterior.etnia_id || null,
+        estado_civil_id: profissionalAnterior.estado_civil_id || null,
+        fone_residencial: profissionalAnterior.fone_residencial || null,
+        fone_celular: profissionalAnterior.fone_celular || null,
+        fone_recados: profissionalAnterior.fone_recados || null,
         arquivos_comprobatorios: profissionalAnterior.arquivos_comprobatorios || [],
         vagas_vinculadas: (profissionalAnterior.vagas_vinculadas || []).map((v) => ({
           vaga_id: v.vaga_id,
@@ -1140,19 +1205,27 @@ export async function salvarProfissional(input: SalvarProfissionalInput): Promis
     matriculas: profissionalSalvo.matriculas || [],
     matriculas_admissoes: matriculasAdmissoesNovas,
     status_profissional: profissionalSalvo.status_profissional || null,
+    genero_id: profissionalSalvo.genero_id || null,
+    etnia_id: profissionalSalvo.etnia_id || null,
+    estado_civil_id: profissionalSalvo.estado_civil_id || null,
+    fone_residencial: profissionalSalvo.fone_residencial || null,
+    fone_celular: profissionalSalvo.fone_celular || null,
+    fone_recados: profissionalSalvo.fone_recados || null,
     arquivos_comprobatorios: profissionalSalvo.arquivos_comprobatorios || [],
     vagas_vinculadas: novosVinculos,
     especialidades: nomesEspecialidadesSalvas,
     inscricoes_ano: inscricoesNormalizadas,
   }
 
+  const resumoComplementares = `Informações Complementares: Gênero: "${nomeGenero || '-'}". Etnia: "${nomeEtnia || '-'}". Estado Civil: "${nomeEstadoCivil || '-'}". Fone Residencial: "${foneResidencial || '-'}". Fone Celular: "${foneCelular || '-'}". Fone de Recados: "${foneRecados || '-'}".`
+
   await registrarAuditoria({
     entidade: 'Profissionais',
     acao: isEdicao ? 'Edição' : 'Criação',
     registro_codigo: profissionalSalvo.codigo || null,
     descricao: isEdicao
-      ? `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) atualizado. CPF: "${formatarCpf(profissionalSalvo.cpf)}". Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.${isEdicao && paresAntigosTexto !== paresNovosTexto ? ` Pares anteriores: ${paresAntigosTexto || 'nenhuma'}.` : ''}`
-      : `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) cadastrado com sucesso. CPF: "${formatarCpf(profissionalSalvo.cpf)}". Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}.`,
+      ? `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) atualizado. CPF: "${formatarCpf(profissionalSalvo.cpf)}". Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}. ${resumoComplementares}${isEdicao && paresAntigosTexto !== paresNovosTexto ? ` Pares anteriores: ${paresAntigosTexto || 'nenhuma'}.` : ''}`
+      : `Profissional "${profissionalSalvo.nome}" (${profissionalSalvo.codigo}) cadastrado com sucesso. CPF: "${formatarCpf(profissionalSalvo.cpf)}". Classe: "${profissionalSalvo.classe}". Classificação no Concurso: "${profissionalSalvo.classificacao_concurso || '-'}". E-mail: "${profissionalSalvo.email_profissional || '-'}". Período de Fixação: "${profissionalSalvo.periodo_fixacao || '-'}". Dias afastado sem remuneração: ${profissionalSalvo.dias_afastado_sem_remuneracao ?? 'sem valor'}. Código SAMA: "${profissionalSalvo.codigo_sama || '-'}". Matrícula(s) e Data(s) de Admissão: ${paresNovosTexto || 'nenhuma'}. Status: "${profissionalSalvo.status_profissional || '-'}". Arquivos comprobatórios: ${profissionalSalvo.arquivos_comprobatorios?.length || 0}. Vagas vinculadas: ${novosVinculos.length}. Especialidades: ${nomesEspecialidadesSalvas.length > 0 ? nomesEspecialidadesSalvas.join(', ') : 'nenhuma'}. ${resumoComplementares}`,
     detalhes: {
       profissional_id: profissionalId,
       nome: profissionalSalvo.nome,

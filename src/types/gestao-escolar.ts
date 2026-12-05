@@ -711,6 +711,13 @@ export interface Profissional {
   periodo_fixacao?: PeriodoFixacao | string | null
   /** Número de dias afastado sem remuneração: OPCIONAL, INTEIRO não negativo (nulo = sem valor) */
   dias_afastado_sem_remuneracao?: number | null
+  /** Informações Complementares (todos opcionais): vínculos com os catálogos e telefones */
+  genero_id?: string | null
+  etnia_id?: string | null
+  estado_civil_id?: string | null
+  fone_residencial?: string | null
+  fone_celular?: string | null
+  fone_recados?: string | null
   /** Código do Profissional no SAMA: OBRIGATÓRIO e ÚNICO entre os profissionais */
   codigo_sama?: string
   /** Matrícula(s): OBRIGATÓRIO (ao menos uma), múltiplo, sem repetição */
@@ -720,7 +727,6 @@ export interface Profissional {
   /** Status do Profissional: OBRIGATÓRIO — Fixado | PS | PSS */
   status_profissional?: string
   /** Gênero do Profissional (Cadastro de Gênero, Cadastros de Apoio) — OPCIONAL */
-  genero_id?: string | null
   genero?: Genero | null
   /** Arquivo(s) Comprobatório(s) de Especialidade(s): metadados dos anexos no Storage */
   arquivos_comprobatorios?: ProfissionalArquivoComprobatorio[]
