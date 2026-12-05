@@ -485,6 +485,8 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Card "Inscrição no Processo Seletivo" (último card do formulário, opcional): lista repetível em que cada linha tem o Ano Letivo (combobox padrão 2020–2040, o mesmo usado em Turmas e Etapas) e o seletor "Inscrito no Processo Seletivo" com as opções Sim e Não.',
           'Use "Adicionar Ano Letivo" para incluir uma linha e o ícone de lixeira para removê-la. Cada ano aparece uma única vez: anos já usados em outra linha não são oferecidos no combobox.',
           'O detalhe do profissional exibe as inscrições por ano como etiquetas "Ano XXXX: Sim" ou "Ano XXXX: Não".',
+          'Card "Informações Complementares" (opcional, todos os campos podem ficar vazios sem bloquear o salvamento): Gênero, Etnia e Estado Civil são seleções alimentadas pelos cadastros de Gênero, Etnia e Estado Civil (exibem o nome, ordenadas por nome, com "—" para vazio); Fone Residencial, Fone Celular e Fone de Recados são campos de texto livre (formato sugerido "(00) 00000-0000"), gravados exatamente como digitados ou sem valor quando vazios.',
+          'Os vínculos de Gênero, Etnia e Estado Civil impedem a exclusão do cadastro de apoio correspondente enquanto houver profissional vinculado (exclusão bloqueada com aviso).',
         ],
       },
       {

@@ -92,7 +92,10 @@ import {
   removerArquivoComprobatorio,
 } from '@/services/profissionais-arquivos'
 import { validarPeriodoFixacao, validarDiasAfastadoSemRemuneracao } from '@/services/profissionais'
-import { PERIODOS_FIXACAO } from '@/types/gestao-escolar'
+import { PERIODOS_FIXACAO, Genero, Etnia, EstadoCivil } from '@/types/gestao-escolar'
+import { getGeneros } from '@/services/generos'
+import { getEtnias } from '@/services/etnias'
+import { getEstadosCivis } from '@/services/estado-civil'
 import { buscarProfissionaisPorConteudoArquivos } from '@/services/profissionais-indice'
 import { supabase } from '@/lib/supabase/client'
 import { exportarProfissionaisExcel } from '@/services/profissionais-export'
@@ -207,6 +210,16 @@ export default function Profissionais() {
   const [formEspecialidades, setFormEspecialidades] = useState<string[]>([])
   // Inscrições no Processo Seletivo por Ano Letivo (opcional, lista repetível)
   const [formInscricoes, setFormInscricoes] = useState<LinhaInscricaoAnoForm[]>([])
+  // Informações Complementares (todos OPCIONAIS): catálogos e valores do formulário
+  const [generos, setGeneros] = useState<Genero[]>([])
+  const [etnias, setEtnias] = useState<Etnia[]>([])
+  const [estadosCivis, setEstadosCivis] = useState<EstadoCivil[]>([])
+  const [formGeneroId, setFormGeneroId] = useState<string>('')
+  const [formEtniaId, setFormEtniaId] = useState<string>('')
+  const [formEstadoCivilId, setFormEstadoCivilId] = useState<string>('')
+  const [formFoneResidencial, setFormFoneResidencial] = useState<string>('')
+  const [formFoneCelular, setFormFoneCelular] = useState<string>('')
+  const [formFoneRecados, setFormFoneRecados] = useState<string>('')
 
   // Modal de Ajuda e Regras
   const [openAjuda, setOpenAjuda] = useState(false)
@@ -269,6 +282,31 @@ export default function Profissionais() {
 
   useEffect(() => {
     carregarDadosIniciais()
+  }, [])
+
+  // Catálogos do card Informações Complementares (carregados do banco, ordenados por nome)
+  useEffect(() => {
+    let ativo = true
+    const porNome = <T extends { nome: string }>(lista: T[]) =>
+      [...lista].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+    Promise.all([getGeneros(), getEtnias(), getEstadosCivis()])
+      .then(([g, e, ec]) => {
+        if (!ativo) return
+        setGeneros(porNome(g))
+        setEtnias(porNome(e))
+        setEstadosCivis(porNome(ec))
+      })
+      .catch((err: any) => {
+        if (!ativo) return
+        toast({
+          title: 'Erro ao carregar catálogos',
+          description: err?.message || 'Não foi possível carregar Gênero, Etnia e Estado Civil.',
+          variant: 'destructive',
+        })
+      })
+    return () => {
+      ativo = false
+    }
   }, [])
 
   // Carregar vagas da unidade escolar quando mudar a unidade selecionada no formulário
@@ -349,6 +387,12 @@ export default function Profissionais() {
     setFormVinculos([])
     setFormEspecialidades([])
     setFormInscricoes([])
+    setFormGeneroId('')
+    setFormEtniaId('')
+    setFormEstadoCivilId('')
+    setFormFoneResidencial('')
+    setFormFoneCelular('')
+    setFormFoneRecados('')
     setVagasDaUnidade([])
     setOpenDialog(true)
   }
@@ -426,6 +470,12 @@ export default function Profissionais() {
     })
 
     setFormVinculos(linhasIniciais)
+    setFormGeneroId(prof.genero_id || '')
+    setFormEtniaId(prof.etnia_id || '')
+    setFormEstadoCivilId(prof.estado_civil_id || '')
+    setFormFoneResidencial(prof.fone_residencial || '')
+    setFormFoneCelular(prof.fone_celular || '')
+    setFormFoneRecados(prof.fone_recados || '')
     setOpenDialog(true)
   }
 
@@ -717,6 +767,13 @@ export default function Profissionais() {
         // aqui para converter o texto do campo em número; erros já bloquearam antes)
         periodo_fixacao: formPeriodoFixacao.trim(),
         dias_afastado_sem_remuneracao: validarDiasAfastadoSemRemuneracao(formDiasAfastado).valor,
+        // Informações Complementares (OPCIONAIS): vazio grava NULL
+        genero_id: formGeneroId || null,
+        etnia_id: formEtniaId || null,
+        estado_civil_id: formEstadoCivilId || null,
+        fone_residencial: formFoneResidencial.trim() || null,
+        fone_celular: formFoneCelular.trim() || null,
+        fone_recados: formFoneRecados.trim() || null,
         // Código SAMA / Pares Matrícula + Admissão / Status / Arquivos: atributos do formulário
         codigo_sama: normalizarCodigoSama(formCodigoSama),
         matriculas_admissoes: normalizarMatriculasAdmissoes(formMatriculasAdmissoes),
@@ -1860,6 +1917,119 @@ export default function Profissionais() {
                   Campo opcional. Informe um número INTEIRO não negativo — decimais (ponto ou
                   vírgula) não são aceitos (vazio = sem valor).
                 </p>
+              </div>
+
+              {/* Informações Complementares — card OPCIONAL: Gênero, Etnia e Estado Civil
+                  (catálogos) e três telefones. Nenhum campo bloqueia o salvamento. */}
+              <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                <p className="text-xs font-semibold text-slate-700">
+                  Informações Complementares{' '}
+                  <span className="text-slate-400 font-normal">(opcional)</span>
+                </p>
+                <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-3">
+                  <div>
+                    <Label htmlFor="profissional-genero" className="text-xs font-semibold text-slate-700">
+                      Gênero
+                    </Label>
+                    <select
+                      id="profissional-genero"
+                      value={formGeneroId}
+                      onChange={(e) => setFormGeneroId(e.target.value)}
+                      className="mt-1 flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="">—</option>
+                      {generos.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="profissional-etnia" className="text-xs font-semibold text-slate-700">
+                      Etnia
+                    </Label>
+                    <select
+                      id="profissional-etnia"
+                      value={formEtniaId}
+                      onChange={(e) => setFormEtniaId(e.target.value)}
+                      className="mt-1 flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="">—</option>
+                      {etnias.map((et) => (
+                        <option key={et.id} value={et.id}>
+                          {et.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label
+                      htmlFor="profissional-estado-civil"
+                      className="text-xs font-semibold text-slate-700"
+                    >
+                      Estado Civil
+                    </Label>
+                    <select
+                      id="profissional-estado-civil"
+                      value={formEstadoCivilId}
+                      onChange={(e) => setFormEstadoCivilId(e.target.value)}
+                      className="mt-1 flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="">—</option>
+                      {estadosCivis.map((ec) => (
+                        <option key={ec.id} value={ec.id}>
+                          {ec.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="profissional-fone-residencial" className="text-xs font-semibold text-slate-700">
+                      Fone Residencial
+                    </Label>
+                    <Input
+                      id="profissional-fone-residencial"
+                      type="tel"
+                      inputMode="tel"
+                      value={formFoneResidencial}
+                      onChange={(e) => setFormFoneResidencial(e.target.value)}
+                      placeholder="(00) 00000-0000"
+                      className="mt-1 bg-white"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="profissional-fone-celular" className="text-xs font-semibold text-slate-700">
+                      Fone Celular
+                    </Label>
+                    <Input
+                      id="profissional-fone-celular"
+                      type="tel"
+                      inputMode="tel"
+                      value={formFoneCelular}
+                      onChange={(e) => setFormFoneCelular(e.target.value)}
+                      placeholder="(00) 00000-0000"
+                      className="mt-1 bg-white"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="profissional-fone-recados" className="text-xs font-semibold text-slate-700">
+                      Fone de Recados
+                    </Label>
+                    <Input
+                      id="profissional-fone-recados"
+                      type="tel"
+                      inputMode="tel"
+                      value={formFoneRecados}
+                      onChange={(e) => setFormFoneRecados(e.target.value)}
+                      placeholder="(00) 00000-0000"
+                      className="mt-1 bg-white"
+                      autoComplete="off"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Pares Matrícula + Data de Admissão — OBRIGATÓRIO, um card único:
