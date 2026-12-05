@@ -53,8 +53,7 @@ import {
   type LinhaPreviaVagas,
 } from '@/services/vagas-importacao'
 import PainelExcecoesVagas, {
-  aplicarDecisoesEmLinha,
-  chaveDecisao,
+  avaliarGravacaoLinha,
   contarSemResolucaoPossivel,
 } from '@/components/PainelExcecoesVagas'
 
@@ -76,6 +75,7 @@ const ImportacaoVagas = () => {
   const [loteReverter, setLoteReverter] = useState<LoteImportacaoVagas | null>(null)
   const [revertendo, setRevertendo] = useState(false)
   const [pagina, setPagina] = useState(1)
+  const [confirmacaoAberta, setConfirmacaoAberta] = useState(false)
 
   const carregarLotes = useCallback(async () => {
     try {
@@ -120,6 +120,26 @@ const ImportacaoVagas = () => {
       for (const ex of l.excecoes)
         if (decisoes[chaveDecisao(ex.campo, l.linha, ex.original)] === undefined) pendentes++
     return pendentes
+  }, [linhasComDecisoes, decisoes])
+
+  /**
+   * Avaliação de gravação linha a linha (MUDANÇA 2): escola e cargo são
+   * obrigatórios, função e ocupante não. Alimenta o dialog de confirmação —
+   * o botão NUNCA fica desabilitado por pendência.
+   */
+  const avaliacao = useMemo(() => {
+    let gravaveis = 0
+    let abertas = 0
+    let semFuncao = 0
+    for (const l of linhasComDecisoes) {
+      const a = avaliarGravacaoLinha(l, decisoes)
+      if (a.gravavel) {
+        gravaveis++
+        if (a.aberta) abertas++
+        if (a.semFuncao) semFuncao++
+      }
+    }
+    return { gravaveis, abertas, semFuncao, naoGravadas: linhasComDecisoes.length - gravaveis }
   }, [linhasComDecisoes, decisoes])
 
   /** Linhas cuja exceção não tem candidato no cadastro (exigem correção externa). */
@@ -189,7 +209,20 @@ const ImportacaoVagas = () => {
     }
   }
 
+  /**
+   * MUDANÇA 1: o botão de confirmação NUNCA fica desabilitado por pendência.
+   * Clicar com pendências abre o dialog de confirmação com o efeito resumido;
+   * sem pendências grava direto.
+   */
+  const confirmar = () => {
+    if (!previa) return
+    if (excecoesPendentes > 0 || avaliacao.naoGravadas > 0 || avaliacao.semFuncao > 0)
+      setConfirmacaoAberta(true)
+    else void gravar()
+  }
+
   const gravar = async () => {
+    setConfirmacaoAberta(false)
     if (!previa) return
     setGravando(true)
     try {
@@ -527,10 +560,8 @@ const ImportacaoVagas = () => {
           <PainelExcecoesVagas linhas={linhasComDecisoes} decisoes={decisoes} onDecidir={decidir} />
 
           <div className="flex flex-col items-end gap-1">
-            <Button
-              onClick={gravar}
-              disabled={gravando || excecoesPendentes > 0 || linhasSemResolucaoPossivel > 0}
-            >
+            {/* MUDANÇA 1: botão sempre habilitado — pendências avisam no dialog */}
+            <Button onClick={confirmar} disabled={gravando}>
               {gravando ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
@@ -621,6 +652,49 @@ const ImportacaoVagas = () => {
                 <RotateCcw className="mr-2 h-4 w-4" />
               )}
               Confirmar reversão
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MUDANÇA 1: confirmação com pendências — resume o efeito da gravação parcial */}
+      <Dialog open={confirmacaoAberta} onOpenChange={setConfirmacaoAberta}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              Importação com pendências
+            </DialogTitle>
+            <DialogDescription>
+              Existem exceções/sugestões sem resolução. Como a gravação pode prosseguir, revise o
+              efeito antes de continuar:
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="list-inside list-disc space-y-1 text-sm">
+            <li>
+              <strong>{avaliacao.abertas}</strong> vaga(s) serão gravadas ABERTAS (ocupante não
+              resolvido — nome da planilha fica como referência);
+            </li>
+            <li>
+              <strong>{avaliacao.semFuncao}</strong> vaga(s) serão gravadas SEM FUNÇÃO (função não
+              resolvida — preencher depois no cadastro da vaga);
+            </li>
+            <li>
+              <strong>{avaliacao.naoGravadas}</strong> linha(s) NÃO serão gravadas neste lote
+              (cargo ou escola sem resolução) e ficarão nas exceções para reimportação.
+            </li>
+          </ul>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmacaoAberta(false)}>
+              Voltar para a prévia
+            </Button>
+            <Button onClick={gravar} disabled={gravando}>
+              {gravando ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="mr-2 h-4 w-4" />
+              )}
+              Continuar e gravar
             </Button>
           </DialogFooter>
         </DialogContent>

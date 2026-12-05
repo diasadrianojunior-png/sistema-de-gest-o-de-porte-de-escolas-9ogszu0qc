@@ -69,7 +69,7 @@ export const aplicarDecisoesEmLinha = (
         atual = { ...atual, funcaoId: op.id, funcaoResolvida: op.rotulo }
         break
       case 'ESCOLA':
-        atual = { ...atual, unidadeId: op.id, unidadeResolvidaNome: op.rotulo }
+        atual = { ...atual, unidadeId: op.id, unidadeResolvidaNome: op.rotulo } as LinhaPreviaVagas
         break
       case 'TITULAR':
         atual = { ...atual, titularId: op.id, titularResolvido: op.rotulo }
@@ -99,6 +99,47 @@ export const contarSemResolucaoPossivel = (
         decisoes[chaveDecisao(ex.campo, l.linha, ex.original)] === undefined,
     ),
   ).length
+
+export type AvaliacaoGravacaoLinha = {
+  /** A linha é gravada neste lote (escola e cargo resolvidos — função não é obrigatória). */
+  gravavel: boolean
+  /** Gravada ABERTA (ocupante não resolvido). */
+  aberta: boolean
+  /** Gravada SEM FUNÇÃO (função sem resolução — preencher depois no cadastro da vaga). */
+  semFuncao: boolean
+}
+
+/**
+ * Avalia uma linha (já com as decisões do painel aplicadas) para a gravação
+ * PARCIAL do lote:
+ *   - ESCOLA é obrigatória: sem unidade resolvida a linha não é gravada;
+ *   - CARGO é obrigatório: com exceção de CARGO sem decisão a linha não é
+ *     gravada; "Cargo Comissionado" (sem exceção de cargo) se resolve pela
+ *     FUNÇÃO decidida;
+ *   - FUNÇÃO não é obrigatória: sem resolução a linha grava com função vazia;
+ *   - OCUPANTE: sem resolução a vaga grava ABERTA (nome da planilha fica como
+ *     referência).
+ */
+export const avaliarGravacaoLinha = (
+  linha: LinhaPreviaVagas,
+  decisoes: Record<string, string>,
+): AvaliacaoGravacaoLinha => {
+  const cargoPendente = linha.excecoes.some(
+    (ex) =>
+      ex.campo === 'CARGO' &&
+      decisoes[chaveDecisao(ex.campo, linha.linha, ex.original)] === undefined,
+  )
+  const comFuncaoResolvida = linha.funcaoId !== null || !!linha.funcaoResolvida
+  const gravavel =
+    !!linha.unidadeResolvidaNome &&
+    !cargoPendente &&
+    (linha.cargoId !== null || comFuncaoResolvida)
+  return {
+    gravavel,
+    aberta: gravavel && linha.statusResultante === 'ABERTA',
+    semFuncao: gravavel && linha.funcaoId === null && !linha.funcaoResolvida,
+  }
+}
 
 type GrupoExcecao = {
   chave: string
@@ -158,7 +199,8 @@ const PainelExcecoesVagas = ({ linhas, decisoes, onDecidir }: PainelExcecoesVaga
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           {comSugestao} com sugestão pronta · {semCandidato} sem candidato · decida cada grupo
-          abaixo para liberar a gravação
+          abaixo — a gravação pode prosseguir com pendências (o aviso de confirmação mostra o
+          efeito)
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
