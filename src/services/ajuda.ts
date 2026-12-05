@@ -1014,7 +1014,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     categoria: 'Ocupação de Funções',
     path: '/processamento/inscricao-ocupacao-funcoes',
     resumo:
-      'Inscrição do próprio usuário logado em editais de ocupação de funções com inscrições abertas (módulo Editais de Ocupação de Funções), com escolha das funções vinculadas ao edital, bloco "Programas da Educação Especial" (nota da Ficha de Avaliação, faltas injustificadas, Pós em EJA e multi-seleção de processos seletivos) e anexos obrigatórios conforme os processos selecionados e o regime de adaptação.',
+      'Inscrição do próprio usuário logado em editais de ocupação de funções com inscrições abertas (módulo Editais de Ocupação de Funções), começando pela ETAPA 1 OBRIGATÓRIA "Atualização dos Meus Dados" (dados próprios e da vaga ocupada no ano letivo anterior ao do edital), seguida da escolha das funções vinculadas ao edital, do bloco "Programas da Educação Especial" (nota da Ficha de Avaliação, faltas injustificadas, Pós em EJA e multi-seleção de processos seletivos) e dos anexos obrigatórios conforme os processos selecionados e o regime de adaptação.',
     secoes: [
       {
         titulo: 'Objetivo',
@@ -1024,9 +1024,20 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         ],
       },
       {
+        titulo: 'Etapa 1 — Atualização dos Meus Dados (obrigatória)',
+        itens: [
+          'PRIMEIRO passo do fluxo, antes da manifestação de interesse: o candidato confirma/atualiza os SEUS PRÓPRIOS dados referentes ao ano letivo ANTERIOR ao do edital selecionado (ano do edital − 1).',
+          'Cobre dois registros: o cadastro de Profissional (dados pessoais, contatos, matrícula/admissão, status e classificação no concurso) e a VAGA que ele ocupou nesse ano letivo (unidade escolar, função/cargo, período e turma).',
+          'Se o candidato ainda não tem registro de Profissional com o e-mail da conta logada, ele é CRIADO na hora da gravação; se a vaga ocupada no ano ainda não existe, também é criada, com o próprio candidato como ocupante.',
+          'Se o Profissional e a vaga do ano já existem, os registros EXISTENTES são atualizados — nada é duplicado.',
+          'O candidato vê e grava SOMENTE os próprios dados, localizados pelo e-mail da conta logada: nenhuma listagem de outros profissionais é acessível neste fluxo, e a gravação é recusada se o e-mail não corresponder à conta autenticada.',
+          'O avanço para a escolha de funções e o restante da inscrição é BLOQUEADO até a etapa ser gravada com sucesso.',
+        ],
+      },
+      {
         titulo: 'Como se inscrever',
         itens: [
-          'Escolha o edital: a lista mostra SOMENTE editais com inscrições abertas (definidas no módulo Editais de Ocupação de Funções), com número EDT-XXXX, título e data final.',
+          'Escolha o edital: a lista mostra SOMENTE editais com inscrições abertas (definidas no módulo Editais de Ocupação de Funções), com número EDT-XXXX, título e data final. O edital selecionado define o ano letivo da Etapa 1 (ano do edital − 1): sem edital selecionado, a etapa não pode ser gravada.',
           'Selecione as funções entre as VINCULADAS ao edital escolhido: ao trocar de edital, funções que não pertencem ao novo edital são removidas automaticamente da seleção.',
           'No bloco "Programas da Educação Especial", informe a Nota da Ficha de Avaliação de Desempenho e o Número de Faltas Injustificadas no Ano em Curso (opcionais).',
           'Indique se tem (ou não) Pós-Graduação em EJA; respondendo "Sim", informe a carga horária da Pós (mínimo 360 horas) e a instituição credenciada no MEC.',
@@ -1067,6 +1078,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta e não permite registrar inscrições.',
           'Cada inscrição gravada e cada cancelamento são registrados na Auditoria (entidade "Inscrição Ocupação de Função"), com autor e data/hora.',
+          'A gravação da Etapa 1 (Atualização dos Meus Dados) é registrada na Auditoria como autoatendimento do candidato (entidade "Inscrição Ocupação de Função"), com o código do registro afetado — PRO-XXXX do Profissional e o código VAGP-XXXX da vaga — indicando se cada registro foi criado ou atualizado.',
           'Os anexos são enviados ao bucket privado "inscricoes-ocupacao-funcoes" do Supabase Storage e registrados em tabela própria, um arquivo por tipo de documento.',
         ],
       },

@@ -34,6 +34,7 @@ import {
   getEditaisAbertosOcupacao,
   type EditalOcupacaoCarregado,
 } from '@/services/editais-ocupacao-funcoes'
+import { Etapa1MeusDados } from '@/components/Etapa1MeusDados'
 import type { Funcao } from '@/types/gestao-escolar'
 
 interface DocSelecionado {
@@ -62,6 +63,9 @@ export const InscricaoOcupacaoFuncoesPage = () => {
   const [instituicao, setInstituicao] = useState('')
   const [regimeAdaptacao, setRegimeAdaptacao] = useState(false)
   const [documentos, setDocumentos] = useState<DocSelecionado[]>([])
+
+  // Etapa 1 — Atualização dos Meus Dados: avanço bloqueado até gravar
+  const [etapa1Gravada, setEtapa1Gravada] = useState(false)
 
   const recarregar = useCallback(async () => {
     setCarregando(true)
@@ -94,11 +98,19 @@ export const InscricaoOcupacaoFuncoesPage = () => {
   )
   const funcoesDoEdital: Funcao[] = editalSelecionado?.funcoes ?? []
 
+  // Ano letivo alvo da Etapa 1: anterior ao do edital selecionado (edital manda)
+  const anoLetivoAlvo = editalSelecionado ? editalSelecionado.ano_letivo - 1 : null
+
   useEffect(() => {
     if (!editalId) return
     const idsValidos = new Set(funcoesDoEdital.map((f) => f.id))
     setFuncaoIds((atual) => atual.filter((id) => idsValidos.has(id)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editalId])
+
+  // Trocar de edital muda o ano alvo da Etapa 1: exige nova gravação
+  useEffect(() => {
+    setEtapa1Gravada(false)
   }, [editalId])
 
   const toggleFuncao = (id: string) =>
@@ -187,6 +199,17 @@ export const InscricaoOcupacaoFuncoesPage = () => {
     }
   }
 
+  const handleEtapa1Gravada = useCallback(
+    (resultado: { profissional_codigo: string | null; vaga_codigo: string | null }) => {
+      setEtapa1Gravada(true)
+      toast({
+        title: 'Etapa 1 concluída',
+        description: `Dados gravados (Profissional ${resultado.profissional_codigo ?? '—'}, Vaga ${resultado.vaga_codigo ?? '—'}). Você já pode continuar a inscrição.`,
+      })
+    },
+    [toast],
+  )
+
   const campoAnexo = (tipo: TipoAnexoOcupacao, obrigatorio: boolean) => {
     const selecionado = docDe(tipo)
     const id = `anexo-ocup-${tipo}`
@@ -238,7 +261,39 @@ export const InscricaoOcupacaoFuncoesPage = () => {
           {podeEditar && (
             <Card>
               <CardHeader>
-                <CardTitle>Nova inscrição</CardTitle>
+                <CardTitle>
+                  Etapa 1 — Atualização dos Meus Dados{' '}
+                  {etapa1Gravada && (
+                    <Badge variant="default" className="ml-2 align-middle">
+                      Gravada
+                    </Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  Antes de manifestar interesse, atualize os seus dados (Profissional e a vaga por
+                  você ocupada no ano letivo {anoLetivoAlvo ?? '—'}, anterior ao ano do edital). É
+                  obrigatório gravar esta etapa antes de avançar.
+                  {!anoLetivoAlvo &&
+                    ' Selecione o edital abaixo para definir o ano letivo de referência.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Etapa1MeusDados anoLetivoAlvo={anoLetivoAlvo} onGravado={handleEtapa1Gravada} />
+              </CardContent>
+            </Card>
+          )}
+
+          {podeEditar && (
+            <Card className={!etapa1Gravada ? 'opacity-60' : undefined}>
+              <CardHeader>
+                <CardTitle>
+                  Etapa 2 — Nova inscrição{' '}
+                  {!etapa1Gravada && (
+                    <Badge variant="secondary" className="ml-2 align-middle">
+                      Bloqueada até gravar a Etapa 1
+                    </Badge>
+                  )}
+                </CardTitle>
                 <CardDescription>
                   Somente editais com inscrição aberta são listados; as funções mostradas são as
                   vinculadas ao edital selecionado.
@@ -440,8 +495,14 @@ export const InscricaoOcupacaoFuncoesPage = () => {
                   )}
                 </div>
 
-                <div className="flex justify-end">
-                  <Button onClick={gravar} disabled={salvando || !editalId}>
+                <div className="flex flex-col items-end gap-2">
+                  {!etapa1Gravada && (
+                    <p className="text-xs text-muted-foreground">
+                      Grave a Etapa 1 (Atualização dos Meus Dados) para liberar a gravação da
+                      inscrição.
+                    </p>
+                  )}
+                  <Button onClick={gravar} disabled={salvando || !editalId || !etapa1Gravada}>
                     {salvando ? 'Gravando…' : 'Gravar Inscrição'}
                   </Button>
                 </div>

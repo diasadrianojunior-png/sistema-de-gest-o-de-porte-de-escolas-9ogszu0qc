@@ -6,8 +6,9 @@
 -- ele ocupada no ano letivo (ano do edital − 1); cria quando inexistir.
 -- Os códigos PRO-XXXX/VAGP-XXXX vêm dos triggers existentes
 -- (fn_generate_profissional_codigo / fn_generate_vaga_codigo): a RPC
--- NUNCA calcula sequência própria — grava codigo/codigo_sama nulos quando
--- não informados e deixa o trigger preencher o codigo.
+-- NUNCA calcula sequência própria — grava codigo nulo quando não informado e
+-- deixa o trigger preencher o codigo; codigo_sama (NOT NULL) recebe
+-- COALESCE(..., '') com fallback para a matrícula informada.
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -220,7 +221,7 @@ BEGIN
       coalesce(
         nullif(btrim(coalesce(p_codigo_sama, '')), ''),
         nullif(btrim(coalesce(p_matricula, '')), ''),
-        v_email
+        ''
       ),
       ARRAY[btrim(coalesce(p_matricula, ''))], v_matriculas_admissoes, p_status_profissional,
       p_genero_id, p_etnia_id, p_estado_civil_id,
@@ -365,15 +366,15 @@ BEGIN
   END IF;
   v_prof_id := (v_res->>'profissional_id')::uuid;
   IF (v_res->>'profissional_codigo') IS NULL OR (v_res->>'profissional_codigo') NOT LIKE 'PRO-%' THEN
-    RAISE EXCEPTION 'Cenário 1: código do profissional não veio do trigger (%%)', v_res->>'profissional_codigo';
+    RAISE EXCEPTION 'Cenário 1: código do profissional não veio do trigger (%s)', v_res->>'profissional_codigo';
   END IF;
   IF (v_res->>'vaga_codigo') IS NULL OR (v_res->>'vaga_codigo') NOT LIKE 'VAGP-%' THEN
-    RAISE EXCEPTION 'Cenário 1: código da vaga não veio do trigger (%%)', v_res->>'vaga_codigo';
+    RAISE EXCEPTION 'Cenário 1: código da vaga não veio do trigger (%s)', v_res->>'vaga_codigo';
   END IF;
   SELECT count(*) INTO v_count FROM public.vaga
    WHERE profissional_ocupante_id = v_prof_id AND ano_letivo = v_ano;
   IF v_count <> 1 THEN
-    RAISE EXCEPTION 'Cenário 1: esperada 1 vaga no ano, encontradas %%', v_count;
+    RAISE EXCEPTION 'Cenário 1: esperada 1 vaga no ano, encontradas %s', v_count;
   END IF;
   IF (SELECT status FROM public.vaga WHERE id = (v_res->>'vaga_id')::uuid) <> 'OCUPADA' THEN
     RAISE EXCEPTION 'Cenário 1: vaga criada deveria estar OCUPADA';
@@ -394,7 +395,7 @@ BEGIN
   SELECT count(*) INTO v_count FROM public.vaga
    WHERE profissional_ocupante_id = v_prof_id AND ano_letivo = v_ano;
   IF v_count <> 1 THEN
-    RAISE EXCEPTION 'Cenário 2: vaga duplicada (%% registros no ano)', v_count;
+    RAISE EXCEPTION 'Cenário 2: vaga duplicada (%s registros no ano)', v_count;
   END IF;
   IF (SELECT nome FROM public.profissionais WHERE id = v_prof_id) <> 'Manifestante de Teste Editado' THEN
     RAISE EXCEPTION 'Cenário 2: nome do profissional não foi atualizado';
@@ -424,7 +425,7 @@ BEGIN
     WHEN others THEN
       IF position('somente pode atualizar' in SQLERRM) = 0
          AND position('próprios dados' in SQLERRM) = 0 THEN
-        RAISE EXCEPTION 'Cenário 4: erro inesperado ao divergir e-mail: %%', SQLERRM;
+        RAISE EXCEPTION 'Cenário 4: erro inesperado ao divergir e-mail: %s', SQLERRM;
       END IF;
   END;
 
