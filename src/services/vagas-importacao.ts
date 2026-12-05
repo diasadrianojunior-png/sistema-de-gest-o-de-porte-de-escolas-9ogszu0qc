@@ -31,6 +31,7 @@ import {
   formatarScore,
 } from '@/utils/similaridade'
 import type { Cargo, Funcao, UnidadeEscolar } from '@/types/gestao-escolar'
+import type { CandidatoSemelhanca } from '@/utils/similaridade'
 
 export const COLUNAS_ESPERADAS_VAGAS = [
   'CODIGO',
@@ -176,7 +177,14 @@ type VagaLinhaPayload = {
   ocupante_nome: string
   turma_nome: string
   observacao: string
-  excecoes: ExcecaoImportacaoVaga[]
+  excecoes: Array<{
+    linha: string
+    unidade_nome: string
+    codigo_origem: string
+    campo: string
+    original: string
+    motivo: string
+  }>
 }
 
 /* ------------------------------------------------------------------ */
@@ -611,7 +619,7 @@ type SegmentoResultado = {
 
 const excecaoFuncaoComOpcoes = (
   original: string,
-  candidatos: { item: Funcao; score: number }[],
+  candidatos: CandidatoSemelhanca<Funcao>[],
 ): ExcecaoImportacaoVaga => ({
   campo: 'FUNCAO',
   original,
@@ -721,7 +729,6 @@ const classificarSegmentoFuncao = (
     return {
       funcao: null,
       turma: '',
-      exceção: undefined,
       excecao: {
         campo: 'FUNCAO',
         original,
@@ -740,4 +747,429 @@ const classificarSegmentoFuncao = (
     turma: '',
     excecao: excecaoFuncaoComOpcoes(original, candidatos),
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Classificação de UNIDADE ESCOLAR                                    */
+/* ------------------------------------------------------------------ */
+
+/** Prefixos institucionais que podem faltar/sobrar entre planilha e cadastro. */
+const PREFIXOS_UNIDADE = ['EMEF', 'EM', 'EEEF', 'CMEI', 'CEMEI', 'ESCOLA']
+
+/** Remove o(s) prefixo(s) institucional(is) iniciais ("EMEF Nome" → "Nome"). */
+const removerPrefixoUnidade = (chave: string): string => {
+  const tokens = chave.split(' ').filter(Boolean)
+  while (tokens.length > 1 && PREFIXOS_UNIDADE.includes(tokens[0])) tokens.shift()
+  return tokens.join(' ').trim()
+}
+
+/**
+ * Resolve o nome da UNIDADE_ESCOLAR em camadas:
+ *   1) igualdade normalizada;
+ *   2) prefixo/sigla — "EMEF Nome" na planilha vs nome completo do cadastro
+ *      (compara o resto sem prefixo e a contenção em qualquer direção);
+ *   3) semelhança via motor (tokens/Levenshtein) — nunca vincula em silêncio.
+ */
+const classificarUnidade = (
+  valor: string,
+  unidades: UnidadeEscolar[],
+  comparador: ComparadorUnidades | null,
+): { unidade: UnidadeEscolar | null; excecao?: ExcecaoImportacaoVaga } => {
+  const original = String(valor ?? '').trim()
+  if (!original) {
+    return {
+      unidade: null,
+      excecao: {
+        campo: 'ESCOLA',
+        original: '',
+        motivo: 'Unidade escolar não informada na planilha',
+      },
+    }
+  }
+
+  const chave = normalizarChave(original)
+
+  // 1) Igualdade normalizada
+  const direta = unidades.find((u) => normalizarChave(u.nome) === chave)
+  if (direta) return { unidade: direta }
+
+  // 2) Prefixo/sigla EMEF etc.
+  const alvo = removerPrefixoUnidade(chave)
+  if (alvo.length >= 4) {
+    const porPrefixo = unidades.filter((u) => {
+      const ref = normalizarChave(u.nome)
+      if (ref === alvo || ref.includes(alvo)) return true
+      const refSem = removerPrefixoUnidade(ref)
+      return refSem !== '' && (refSem === alvo || alvo.includes(refSem) || refSem.includes(alvo))
+    })
+    if (porPrefixo.length === 1) return { unidade: porPrefixo[0] }
+    if (porPrefixo.length > 1) {
+      return {
+        unidade: null,
+        excecao: {
+          campo: 'ESCOLA',
+          original,
+          motivo: `Escola com ${porPrefixo.length} correspondências por prefixo — decidir manualmente`,
+          opcoes: porPrefixo.map((u) => ({ id: u.id, rotulo: u.nome, score: null })),
+        },
+      }
+    }
+  }
+
+  // 3) Semelhança
+  const candidatos = comparador ? comparador.listar(original, SCORE_MINIMO_CANDIDATO) : []
+  if (candidatos.length > 0) {
+    return {
+      unidade: null,
+      excecao: {
+        campo: 'ESCOLA',
+        original,
+        motivo:
+          candidatos.length === 1
+            ? `Escola sem correspondência exata — sugerido por semelhança (${Math.round(
+                candidatos[0].score * 100,
+              )}%): ${candidatos[0].bruto}`
+            : `Escola sem correspondência exata — ${candidatos.length} escolas plausíveis no cadastro — decidir manualmente`,
+        opcoes: candidatos.map((c) => ({ id: c.item.id, rotulo: c.bruto, score: c.score })),
+        ...(candidatos.length === 1 && candidatos[0].score >= SCORE_SUGESTAO_AUTOMATICA
+          ? { indiceSugerido: 0, sugerido: true }
+          : {}),
+      },
+    }
+  }
+
+  return {
+    unidade: null,
+    excecao: {
+      campo: 'ESCOLA',
+      original,
+      motivo: `Escola "${original}" não encontrada no cadastro de unidades escolares`,
+    },
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Pré-visualização                                                    */
+/* ------------------------------------------------------------------ */
+
+export type UsuarioImportacao = { nome: string; email: string }
+
+const celulaVagas = (valor: unknown): string =>
+  String(valor ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const lerColuna = (row: unknown[], idx: number): string => (idx >= 0 ? celulaVagas(row[idx]) : '')
+
+export async function previaImportacaoVagas(arquivo: File): Promise<PreviaImportacaoVagas> {
+  const XLSX: any = await carregarSheetJS()
+  const buffer = await arquivo.arrayBuffer()
+  const wb = XLSX.read(buffer, { type: 'array' })
+  const nomeAba =
+    wb.SheetNames.find((n: string) => n.toLowerCase().includes('vaga')) ?? wb.SheetNames[0]
+  if (!nomeAba) throw new Error('O arquivo não possui aba de vagas.')
+  const planilha: unknown[][] = XLSX.utils.sheet_to_json(wb.Sheets[nomeAba], {
+    header: 1,
+    defval: '',
+  })
+  if (planilha.length < 2) throw new Error('A planilha não possui linhas de dados.')
+
+  const cabecalho = (planilha[0] ?? []).map((h) => normalizarChave(String(h ?? '')))
+  const indiceColuna = (nomes: string[]): number => cabecalho.findIndex((h) => nomes.includes(h))
+  const col = {
+    codigo: indiceColuna(['CODIGO']),
+    ano: indiceColuna(['ANO LETIVO', 'ANO_LETIVO', 'ANOLETIVO']),
+    escola: indiceColuna(['UNIDADE ESCOLAR', 'UNIDADE_ESCOLAR', 'ESCOLA', 'UNIDADE']),
+    cargo: indiceColuna(['CARGO']),
+    funcao: indiceColuna(['FUNCAO', 'FUNCAO EXERCIDA', 'ATIVIDADE']),
+    periodo: indiceColuna(['PERIODO', 'TURNO']),
+    modalidade: indiceColuna(['MODALIDADE']),
+    status: indiceColuna(['STATUS', 'SITUACAO']),
+    titular: indiceColuna(['TITULAR', 'PROFISSIONAL TITULAR']),
+    ocupante: indiceColuna(['OCUPANTE', 'PROFISSIONAL OCUPANTE']),
+    turma: indiceColuna(['TURMA', 'TURMA ANO']),
+    matricula: indiceColuna(['MATRICULA']),
+    nome: indiceColuna(['NOME', 'SERVIDOR']),
+    genero: indiceColuna(['GENERO', 'SEXO']),
+  }
+
+  // Catálogos + profissionais ativos para resolução em camadas
+  const [cargos, funcoes, unidades, profsRes] = await Promise.all([
+    getCargos(),
+    getFuncoes(),
+    getUnidadesEscolares(),
+    supabase.from('profissionais').select('id, nome').eq('ativo', true),
+  ])
+  if (profsRes.error) {
+    console.error('Erro ao buscar profissionais para a prévia:', profsRes.error)
+    throw profsRes.error
+  }
+  const profissionais = (profsRes.data ?? []) as ProfissionalResolvido[]
+  const indiceProfissionais = construirIndiceProfissionais(profissionais)
+  const comparadorProfissionais = criarComparadorSemelhanca(profissionais, (p) => p.nome)
+  const comparadorCargos = criarComparadorSemelhanca(cargos, (c) => c.nome)
+  const comparadorFuncoes = criarComparadorSemelhanca(funcoes, (f) => f.nome)
+  const comparadorUnidades = criarComparadorSemelhanca(unidades, (u) => u.nome)
+
+  const linhas: LinhaPreviaVagas[] = []
+  const contagemAno = new Map<string, number>()
+
+  for (let i = 1; i < planilha.length; i++) {
+    const row = planilha[i] ?? []
+    const codigo = lerColuna(row, col.codigo)
+    const escola = lerColuna(row, col.escola)
+    const cargoOriginal = lerColuna(row, col.cargo)
+    const funcaoOriginal = lerColuna(row, col.funcao)
+    const titularNome = lerColuna(row, col.titular)
+    const ocupanteNome = lerColuna(row, col.ocupante)
+    const matricula = lerColuna(row, col.matricula)
+    const nome = lerColuna(row, col.nome)
+    const genero = lerColuna(row, col.genero)
+    const anoTexto = lerColuna(row, col.ano)
+    const periodoPlanilha = lerColuna(row, col.periodo)
+    const modalidadePlanilha = lerColuna(row, col.modalidade)
+    const statusPlanilha = normalizarStatusPlanilha(lerColuna(row, col.status))
+    const turmaPlanilha = lerColuna(row, col.turma)
+
+    // Linha totalmente vazia (só formatação) — ignorar.
+    if (!codigo && !escola && !cargoOriginal && !funcaoOriginal && !titularNome && !ocupanteNome)
+      continue
+
+    if (anoTexto) contagemAno.set(anoTexto, (contagemAno.get(anoTexto) ?? 0) + 1)
+
+    const excecoes: ExcecaoImportacaoVaga[] = []
+
+    // Unidade escolar em camadas (igualdade → prefixo EMEF → semelhança)
+    const unidade = classificarUnidade(escola, unidades, comparadorUnidades)
+    if (unidade.excecao) excecoes.push(unidade.excecao)
+
+    // Cargo (exceções literais, gênero, semelhança)
+    const cargo = classificarCargo(cargoOriginal, genero, cargos, comparadorCargos)
+    if (cargo.excecao) excecoes.push(cargo.excecao)
+
+    // Função (pode devolver TURMA quando o valor é só ano/turma)
+    const segFuncao = classificarSegmentoFuncao(funcaoOriginal, funcoes, comparadorFuncoes)
+    if (segFuncao.excecao) excecoes.push(segFuncao.excecao)
+
+    // TITULAR/OCUPANTE: igualdade → semelhança (só sugere, nunca vincula em silêncio)
+    const titular = resolverProfissionalPorNome(
+      titularNome,
+      'TITULAR',
+      indiceProfissionais,
+      comparadorProfissionais,
+    )
+    if (titular.excecao) excecoes.push(titular.excecao)
+    const ocupante = resolverProfissionalPorNome(
+      ocupanteNome,
+      'OCUPANTE',
+      indiceProfissionais,
+      comparadorProfissionais,
+    )
+    if (ocupante.excecao) excecoes.push(ocupante.excecao)
+
+    const turma = (segFuncao.turma || normalizarAnoTurma(turmaPlanilha) || '').trim()
+
+    linhas.push({
+      linha: i + 1,
+      matricula,
+      nome,
+      genero,
+      codigo,
+      anoLetivoPlanilha: anoTexto,
+      cargoOriginal,
+      funcaoOriginal,
+      escola,
+      unidadeResolvidaNome: unidade.unidade?.nome,
+      vinculo: cargo.cargo ? 'CARGO' : segFuncao.funcao ? 'FUNCAO' : 'CARGO',
+      cargaHoraria: '',
+      cargoResolvido: cargo.cargo?.nome ?? '',
+      cargoId: cargo.cargo?.id ?? null,
+      funcaoResolvida: segFuncao.funcao?.nome ?? '',
+      funcaoId: segFuncao.funcao?.id ?? null,
+      turma,
+      periodo: normalizarPeriodo(periodoPlanilha),
+      periodoPlanilha,
+      modalidade: normalizarModalidade(modalidadePlanilha),
+      modalidadePlanilha,
+      statusPlanilha,
+      // REGRA CENTRAL: o status da vaga decorre SÓ do ocupante resolvido.
+      // O STATUS da planilha é informativo (mesmo "Preenchida" sem ocupante → ABERTA).
+      statusResultante: ocupante.profissional ? 'OCUPADA' : 'ABERTA',
+      titularNome,
+      titularResolvido: titular.profissional?.nome ?? '',
+      titularId: titular.profissional?.id ?? null,
+      ocupanteNome,
+      ocupanteResolvido: ocupante.profissional?.nome ?? '',
+      ocupanteId: ocupante.profissional?.id ?? null,
+      excecoes,
+    })
+  }
+
+  const contagemFuncao = new Map<string, number>()
+  for (const l of linhas) {
+    const chave = l.funcaoResolvida || l.funcaoOriginal
+    if (!chave) continue
+    contagemFuncao.set(chave, (contagemFuncao.get(chave) ?? 0) + 1)
+  }
+
+  // ANO_LETIVO da planilha: valor mais frequente vira a sugestão para a tela.
+  let anoLetivoSugerido: number | null = null
+  let melhorAno = 0
+  contagemAno.forEach((qtd, valor) => {
+    const n = parseInt(valor, 10)
+    if (Number.isFinite(n) && qtd > melhorAno) {
+      melhorAno = qtd
+      anoLetivoSugerido = n
+    }
+  })
+
+  return {
+    arquivoNome: arquivo.name,
+    linhas,
+    totalLinhas: linhas.length,
+    comFuncao: linhas.filter((l) => l.funcaoId).length,
+    semFuncaoSoTurma: linhas.filter(
+      (l) => !l.funcaoId && !l.excecoes.some((e) => e.campo === 'FUNCAO') && l.turma,
+    ).length,
+    comOcupante: linhas.filter((l) => l.ocupanteId).length,
+    anoLetivoSugerido,
+    excecoes: linhas.reduce((n, l) => n + l.excecoes.length, 0),
+    excecoesComSugestao: linhas.reduce(
+      (n, l) => n + l.excecoes.filter((e) => e.sugerido).length,
+      0,
+    ),
+    excecoesSemSugestao: linhas.reduce(
+      (n, l) =>
+        n + l.excecoes.filter((e) => !e.sugerido && (!e.opcoes || e.opcoes.length === 0)).length,
+      0,
+    ),
+    porFuncao: [...contagemFuncao.entries()]
+      .map(([funcao, quantidade]) => ({ funcao, quantidade }))
+      .sort((a, b) => b.quantidade - a.quantidade),
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Gravação, reversão e listagem de lotes (RPCs SECURITY DEFINER)      */
+/* ------------------------------------------------------------------ */
+
+/** Chama a RPC importar_vagas_lote — payload de ids resolvidos na prévia. */
+export async function gravarImportacaoVagas(
+  previa: PreviaImportacaoVagas,
+  anoLetivo: number,
+  usuario: UsuarioImportacao,
+): Promise<{ sucesso: boolean; erro?: string; resultado?: ResultadoGravacaoVagas }> {
+  const ano = Number(anoLetivo)
+  if (!Number.isFinite(ano) || ano <= 0) {
+    return { sucesso: false, erro: 'Informe um ano letivo válido antes de gravar.' }
+  }
+
+  const payload: VagaLinhaPayload[] = previa.linhas.map((l) => ({
+    linha: String(l.linha),
+    codigo_origem: l.codigo,
+    ano_letivo: ano,
+    unidade_nome: l.unidadeResolvidaNome ?? l.escola,
+    cargo_id: l.cargoId ?? '',
+    funcao_id: l.funcaoId ?? '',
+    // Função decidida como "Criar nova função" (id null): o texto original segue
+    // em funcao_texto — a RPC grava o texto e o usuário formaliza no cadastro.
+    funcao_texto: l.funcaoId ? '' : l.funcaoResolvida || l.funcaoOriginal,
+    periodo: l.periodo,
+    modalidade: l.modalidade,
+    // STATUS da planilha é informativo; a RPC ignora (status decorre do ocupante).
+    status: l.statusPlanilha,
+    titular_id: l.titularId ?? '',
+    titular_nome: l.titularResolvido || l.titularNome,
+    ocupante_id: l.ocupanteId ?? '',
+    ocupante_nome: l.ocupanteResolvido || l.ocupanteNome,
+    turma_nome: l.turma,
+    observacao: '',
+    excecoes: l.excecoes.map((e) => ({
+      linha: String(l.linha),
+      unidade_nome: l.unidadeResolvidaNome ?? l.escola,
+      codigo_origem: l.codigo,
+      campo: e.campo,
+      original: e.original,
+      motivo: e.motivo,
+    })),
+  }))
+
+  try {
+    const { data, error } = await (supabase as any).rpc('importar_vagas_lote', {
+      p_arquivo_nome: previa.arquivoNome,
+      p_linhas: payload,
+      p_usuario_nome: usuario.nome,
+      p_usuario_email: usuario.email,
+    })
+    if (error) {
+      return { sucesso: false, erro: error.message || 'Falha ao gravar a importação.' }
+    }
+    const r = (data ?? {}) as Record<string, unknown>
+    return {
+      sucesso: true,
+      resultado: {
+        lote_id: String(r.lote_id ?? ''),
+        total_linhas: Number(r.total_linhas ?? r.total ?? 0),
+        vagas_novas: Number(r.vagas_novas ?? r.novas ?? 0),
+        vagas_atualizadas: Number(r.vagas_atualizadas ?? r.atualizadas ?? 0),
+        sem_funcao: Number(r.sem_funcao ?? 0),
+        sem_profissional: Number(r.sem_profissional ?? r.sem_prof ?? 0),
+        excecoes: Number(r.excecoes ?? 0),
+      },
+    }
+  } catch (e) {
+    return {
+      sucesso: false,
+      erro: e instanceof Error ? e.message : 'Falha ao gravar a importação.',
+    }
+  }
+}
+
+/** Reverte um lote inteiro (RPC reverter_importacao_vagas — remove as vagas criadas). */
+export async function reverterImportacaoVagas(
+  loteId: string,
+  usuario: UsuarioImportacao,
+): Promise<{ sucesso: boolean; erro?: string; vagasRemovidas?: number }> {
+  try {
+    const { data, error } = await (supabase as any).rpc('reverter_importacao_vagas', {
+      p_lote_id: loteId,
+      p_usuario_nome: usuario.nome,
+      p_usuario_email: usuario.email,
+    })
+    if (error) {
+      return { sucesso: false, erro: error.message || 'Falha ao reverter a importação.' }
+    }
+    const r = (data ?? {}) as Record<string, unknown>
+    return { sucesso: true, vagasRemovidas: Number(r.vagas_removidas ?? 0) }
+  } catch (e) {
+    return {
+      sucesso: false,
+      erro: e instanceof Error ? e.message : 'Falha ao reverter a importação.',
+    }
+  }
+}
+
+/** Lista os lotes mais recentes (para reverter/consultar). */
+export async function carregarLotesImportacaoVagas(limite = 50): Promise<LoteImportacaoVagas[]> {
+  const { data, error } = await (supabase as any)
+    .from('importacoes_vagas_lote')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limite)
+  if (error) throw error
+  return ((data ?? []) as Array<Record<string, unknown>>).map((l) => ({
+    id: String(l.id ?? ''),
+    codigo: String(l.codigo ?? ''),
+    arquivo_nome: String(l.arquivo_nome ?? ''),
+    total_linhas: Number(l.total_linhas ?? 0),
+    vagas_novas: Number(l.vagas_novas ?? 0),
+    vagas_atualizadas: Number(l.vagas_atualizadas ?? 0),
+    sem_funcao: Number(l.sem_funcao ?? 0),
+    sem_profissional: Number(l.sem_profissional ?? 0),
+    excecoes: Number(l.excecoes ?? 0),
+    status: String(l.status ?? ''),
+    usuario_nome: String(l.usuario_nome ?? ''),
+    usuario_email: String(l.usuario_email ?? ''),
+    created_at: String(l.created_at ?? ''),
+  }))
 }

@@ -50,7 +50,13 @@ import {
   previaImportacaoVagas,
   reverterImportacaoVagas,
   type LoteImportacaoVagas,
+  type LinhaPreviaVagas,
 } from '@/services/vagas-importacao'
+import PainelExcecoesVagas, {
+  aplicarDecisoesEmLinha,
+  chaveDecisao,
+  contarSemResolucaoPossivel,
+} from '@/components/PainelExcecoesVagas'
 
 const ANO_ATUAL = new Date().getFullYear()
 const ANOS_LETIVO = [ANO_ATUAL, ANO_ATUAL + 1]
@@ -98,6 +104,30 @@ const ImportacaoVagas = () => {
     [previa],
   )
 
+  /** Decisões de exceção: chave → valor ("índice da opção"/__nova__/__vazio__). */
+  const [decisoes, setDecisoes] = useState<Record<string, string>>({})
+
+  /** Linhas regravadas com as decisões do painel aplicadas. */
+  const linhasComDecisoes = useMemo<LinhaPreviaVagas[]>(
+    () => (previa ? previa.linhas.map((l) => aplicarDecisoesEmLinha(l, decisoes)) : []),
+    [previa, decisoes],
+  )
+
+  /** Sobram exceções SEM decisão? (sugestão aceita conta como decidida). */
+  const excecoesPendentes = useMemo(() => {
+    let pendentes = 0
+    for (const l of linhasComDecisoes)
+      for (const ex of l.excecoes)
+        if (decisoes[chaveDecisao(ex.campo, l.linha, ex.original)] === undefined) pendentes++
+    return pendentes
+  }, [linhasComDecisoes, decisoes])
+
+  /** Linhas cuja exceção não tem candidato no cadastro (exigem correção externa). */
+  const linhasSemResolucaoPossivel = useMemo(
+    () => contarSemResolucaoPossivel(linhasComDecisoes, decisoes),
+    [linhasComDecisoes, decisoes],
+  )
+
   /** Matrícula/Nome só aparecem quando a planilha os traz (planilhas antigas). */
   const temMatricula = useMemo(
     () => previa?.linhas.some((l) => l.matricula.trim() || l.nome.trim()) ?? false,
@@ -123,6 +153,7 @@ const ImportacaoVagas = () => {
     setArquivo(f)
     setPrevia(null)
     setResultado(null)
+    setDecisoes({})
     setPagina(1)
   }
 
@@ -139,6 +170,7 @@ const ImportacaoVagas = () => {
     try {
       const p = await previaImportacaoVagas(arquivo)
       setPrevia(p)
+      setDecisoes({})
       setPagina(1)
       // ANO_LETIVO da coluna é a sugestão padrão; o usuário pode trocar depois.
       if (p.anoLetivoSugerido) setAnoLetivo(String(p.anoLetivoSugerido))
@@ -161,7 +193,11 @@ const ImportacaoVagas = () => {
     if (!previa) return
     setGravando(true)
     try {
-      const r = await gravarImportacaoVagas(previa, Number(anoLetivo), usuarioAtual)
+      const r = await gravarImportacaoVagas(
+        { ...previa, linhas: linhasComDecisoes },
+        Number(anoLetivo),
+        usuarioAtual,
+      )
       if (!r.sucesso || !r.resultado) {
         toast({ title: 'Erro na gravação', description: r.erro, variant: 'destructive' })
         return
@@ -169,6 +205,7 @@ const ImportacaoVagas = () => {
       setResultado(r.resultado)
       setPrevia(null)
       setArquivo(null)
+      setDecisoes({})
       if (inputArquivoRef.current) inputArquivoRef.current.value = ''
       await carregarLotes()
       await registrarAuditoria({
@@ -184,6 +221,16 @@ const ImportacaoVagas = () => {
     } finally {
       setGravando(false)
     }
+  }
+
+  /** Aplica uma decisão do painel de exceções. */
+  const decidir = (chave: string, valor: string | undefined) => {
+    setDecisoes((atual) => {
+      const copia = { ...atual }
+      if (valor === undefined) delete copia[chave]
+      else copia[chave] = valor
+      return copia
+    })
   }
 
   const reverter = async () => {
@@ -288,6 +335,31 @@ const ImportacaoVagas = () => {
         <>
           <Card>
             <CardHeader>
+              <CardTitle className="text-base">Resumo de exceções</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-3">
+              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-950">
+                <p className="text-xs text-muted-foreground">Em exceção</p>
+                <p className="text-2xl font-bold text-amber-700 dark:text-amber-400">
+                  {previa.excecoes}
+                </p>
+              </div>
+              <div className="rounded-md border border-sky-300 bg-sky-50 p-3 dark:border-sky-700 dark:bg-sky-950">
+                <p className="text-xs text-muted-foreground">Com sugestão pronta</p>
+                <p className="text-2xl font-bold text-sky-700 dark:text-sky-400">
+                  {previa.excecoesComSugestao}
+                </p>
+              </div>
+              <div className="rounded-md border border-rose-300 bg-rose-50 p-3 dark:border-rose-700 dark:bg-rose-950">
+                <p className="text-xs text-muted-foreground">Sem candidato</p>
+                <p className="text-2xl font-bold text-rose-700 dark:text-rose-400">
+                  {previa.excecoesSemSugestao}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
               <CardTitle className="text-base">Contagens da pré-visualização</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -343,78 +415,93 @@ const ImportacaoVagas = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {linhasPaginadas.map((l) => (
-                      <TableRow
-                        key={`${l.linha}-${l.nome}`}
-                        className={
-                          l.excecoes.length > 0 ? 'bg-amber-50/70 dark:bg-amber-950/40' : undefined
-                        }
-                      >
-                        <TableCell>{l.linha}</TableCell>
-                        {temMatricula && <TableCell>{l.matricula}</TableCell>}
-                        {temMatricula && (
-                          <TableCell className="max-w-48 truncate">{l.nome}</TableCell>
-                        )}
-                        <TableCell className="max-w-28 font-mono text-xs">
-                          {l.codigo || '—'}
-                        </TableCell>
-                        <TableCell className="max-w-40 truncate">{l.escola}</TableCell>
-                        <TableCell>
-                          <div className="text-sm">{l.cargoOriginal || '—'}</div>
-                          {l.cargoResolvido && (
-                            <div className="text-xs text-muted-foreground">
-                              → {l.cargoResolvido}
+                    {linhasPaginadas.map((l) => {
+                      const resolvida = linhasComDecisoes.find((x) => x.linha === l.linha) ?? l
+                      return (
+                        <TableRow
+                          key={`${l.linha}-${l.nome}`}
+                          className={
+                            resolvida.excecoes.length > 0
+                              ? 'bg-amber-50/70 dark:bg-amber-950/40'
+                              : undefined
+                          }
+                        >
+                          <TableCell>{l.linha}</TableCell>
+                          {temMatricula && <TableCell>{l.matricula}</TableCell>}
+                          {temMatricula && (
+                            <TableCell className="max-w-48 truncate">{l.nome}</TableCell>
+                          )}
+                          <TableCell className="max-w-28 font-mono text-xs">
+                            {l.codigo || '—'}
+                          </TableCell>
+                          <TableCell className="max-w-40 truncate">
+                            {resolvida.unidadeResolvidaNome ?? l.escola}
+                          </TableCell>
+                          <TableCell>
+                            <div className="text-sm">{l.cargoOriginal || '—'}</div>
+                            {resolvida.cargoResolvido &&
+                              resolvida.cargoResolvido !== l.cargoOriginal && (
+                                <div className="text-xs text-muted-foreground">
+                                  → {resolvida.cargoResolvido}
+                                  {resolvida.cargoId === null ? ' (sugestão)' : ''}
+                                </div>
+                              )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="text-sm">{l.funcaoOriginal || '—'}</div>
+                            {resolvida.funcaoResolvida &&
+                              resolvida.funcaoResolvida !== l.funcaoOriginal && (
+                                <div className="text-xs text-muted-foreground">
+                                  → {resolvida.funcaoResolvida}
+                                  {resolvida.funcaoId === null ? ' (sugestão)' : ''}
+                                </div>
+                              )}
+                          </TableCell>
+                          <TableCell>{resolvida.turma || '—'}</TableCell>
+                          <TableCell>{rotuloPeriodoVaga(resolvida.periodo)}</TableCell>
+                          <TableCell className="max-w-44">
+                            <div className="truncate text-sm">{l.titularNome || '—'}</div>
+                            {resolvida.titularResolvido &&
+                              resolvida.titularResolvido !== l.titularNome && (
+                                <div className="truncate text-xs text-muted-foreground">
+                                  → {resolvida.titularResolvido}
+                                </div>
+                              )}
+                          </TableCell>
+                          <TableCell className="max-w-44">
+                            <div className="truncate text-sm">{l.ocupanteNome || '—'}</div>
+                            {resolvida.ocupanteResolvido &&
+                              resolvida.ocupanteResolvido !== l.ocupanteNome && (
+                                <div className="truncate text-xs text-muted-foreground">
+                                  → {resolvida.ocupanteResolvido}
+                                </div>
+                              )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="whitespace-nowrap text-xs">
+                              {l.statusPlanilha || '—'}{' '}
+                              <span className="text-muted-foreground">→</span>{' '}
+                              <Badge
+                                variant={
+                                  resolvida.statusResultante === 'OCUPADA' ? 'default' : 'secondary'
+                                }
+                              >
+                                {resolvida.statusResultante === 'OCUPADA' ? 'Ocupada' : 'Aberta'}
+                              </Badge>
                             </div>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="text-sm">{l.funcaoOriginal || '—'}</div>
-                          {l.funcaoResolvida && (
-                            <div className="text-xs text-muted-foreground">
-                              → {l.funcaoResolvida}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell>{l.turma || '—'}</TableCell>
-                        <TableCell>{rotuloPeriodoVaga(l.periodo)}</TableCell>
-                        <TableCell className="max-w-44">
-                          <div className="truncate text-sm">{l.titularNome || '—'}</div>
-                          {l.titularResolvido && l.titularResolvido !== l.titularNome && (
-                            <div className="truncate text-xs text-muted-foreground">
-                              → {l.titularResolvido}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="max-w-44">
-                          <div className="truncate text-sm">{l.ocupanteNome || '—'}</div>
-                          {l.ocupanteResolvido && l.ocupanteResolvido !== l.ocupanteNome && (
-                            <div className="truncate text-xs text-muted-foreground">
-                              → {l.ocupanteResolvido}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="whitespace-nowrap text-xs">
-                            {l.statusPlanilha || '—'}{' '}
-                            <span className="text-muted-foreground">→</span>{' '}
-                            <Badge
-                              variant={l.statusResultante === 'OCUPADA' ? 'default' : 'secondary'}
-                            >
-                              {l.statusResultante === 'OCUPADA' ? 'Ocupada' : 'Aberta'}
-                            </Badge>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {l.excecoes.length > 0 ? (
-                            <Badge variant="destructive">Exceção</Badge>
-                          ) : l.funcaoResolvida ? (
-                            <Badge variant="secondary">OK</Badge>
-                          ) : (
-                            <Badge variant="outline">Só turma</Badge>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                          </TableCell>
+                          <TableCell>
+                            {resolvida.excecoes.length > 0 ? (
+                              <Badge variant="destructive">Exceção</Badge>
+                            ) : resolvida.ocupanteResolvido ? (
+                              <Badge variant="secondary">OK</Badge>
+                            ) : (
+                              <Badge variant="outline">Aberta</Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                     {linhasPaginadas.length === 0 && (
                       <TableRow>
                         <TableCell
@@ -437,41 +524,13 @@ const ImportacaoVagas = () => {
             </CardContent>
           </Card>
 
-          {linhasComExcecao.length > 0 && (
-            <Card className="border-amber-300 dark:border-amber-700">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base text-amber-700 dark:text-amber-400">
-                  <AlertTriangle className="h-5 w-5" /> Exceções ({linhasComExcecao.length})
-                </CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  {excecoesPorCampo.map(([campo, qtd]) => `${campo}: ${qtd}`).join(' · ')}
-                </p>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {linhasComExcecao.map((l) => (
-                  <div
-                    key={`exc-${l.linha}-${l.nome}`}
-                    className="rounded-md border border-amber-200 bg-amber-50/60 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40"
-                  >
-                    <p className="font-medium">
-                      Linha {l.linha} — {l.ocupanteNome || l.titularNome || l.nome || '(sem nome)'}
-                      {l.escola ? ` · ${l.escola}` : ''}
-                      {l.codigo ? ` · ${l.codigo}` : ''}
-                    </p>
-                    {l.excecoes.map((ex, i) => (
-                      <p key={i} className="text-muted-foreground">
-                        <span className="font-medium">{ex.campo}:</span> "{ex.original}" —{' '}
-                        {ex.motivo}
-                      </p>
-                    ))}
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+          <PainelExcecoesVagas linhas={linhasComDecisoes} decisoes={decisoes} onDecidir={decidir} />
 
-          <div className="flex justify-end">
-            <Button onClick={gravar} disabled={gravando || previa.excecoes > 0}>
+          <div className="flex flex-col items-end gap-1">
+            <Button
+              onClick={gravar}
+              disabled={gravando || excecoesPendentes > 0 || linhasSemResolucaoPossivel > 0}
+            >
               {gravando ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
@@ -479,6 +538,16 @@ const ImportacaoVagas = () => {
               )}
               Confirmar importação
             </Button>
+            {excecoesPendentes > 0 && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                {excecoesPendentes} exceção(ões) aguardando decisão.
+              </p>
+            )}
+            {linhasSemResolucaoPossivel > 0 && (
+              <p className="text-xs text-rose-700 dark:text-rose-400">
+                {linhasSemResolucaoPossivel} linha(s) com exceção sem candidato no cadastro.
+              </p>
+            )}
           </div>
         </>
       )}
