@@ -956,13 +956,13 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     categoria: 'Processamento',
     path: '/processamento/editais-ocupacao-funcoes',
     resumo:
-      'Cadastro dos editais de inscrição para ocupação de funções: número gerado automaticamente (padrão EDT-XXXX), título, datas de início e término das inscrições, situação derivada das datas (Agendado / Inscrições Abertas / Encerrado) e vínculo do edital com as funções do catálogo que poderão ser escolhidas pelo candidato.',
+      'Cadastro dos editais de inscrição para ocupação de funções: número gerado automaticamente (padrão EDT-XXXX), título, datas de início e término das inscrições, situação derivada das datas (Agendado / Inscrições Abertas / Encerrado) e vínculo do edital com as funções do catálogo que participam do Processo de Ocupação de Funções e poderão ser escolhidas pelo candidato.',
     secoes: [
       {
         titulo: 'Objetivo',
         itens: [
           'Criar e manter os editais usados pelo módulo "Inscrição e Manifestação de Interesse na Ocupação de Funções": só existe inscrição em edital cadastrado aqui e com inscrições abertas.',
-          'Cada edital define o período de inscrição e a lista de funções que o candidato pode escolher.',
+          'Cada edital define o período de inscrição e a lista de funções que o candidato pode escolher — somente funções do catálogo que PARTICIPAM do Processo de Ocupação de Funções.',
         ],
       },
       {
@@ -972,7 +972,9 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Título do edital: texto obrigatório, exibido ao candidato na tela de inscrição.',
           'Início das inscrições e Término das inscrições: datas obrigatórias que definem o período de inscrição.',
           'Situação: derivada automaticamente das datas e da data de hoje — Agendado (antes do início), Inscrições Abertas (dentro do período) e Encerrado (após o término).',
-          'Funções vinculadas: lista de funções do catálogo (Cadastros de Apoio) que poderão ser escolhidas na inscrição; ao menos uma deve ser vinculada.',
+          'Funções vinculadas: lista de funções do catálogo (Cadastros de Apoio) que poderão ser escolhidas na inscrição; ao menos uma deve ser vinculada. A lista oferece SOMENTE as funções que têm o atributo "Processo de Ocupação de Funções" preenchido — cada rótulo traz o processo entre parênteses (ex.: "PROF. NAEE — Professor(a) NAEE").',
+          'Se o edital já tiver vinculada uma função que depois deixou de participar (atributo vazio no cadastro de Funções), ela continua exibida e mantida no vínculo ao salvar, sinalizada como "fora do processo", mas não é oferecida como nova opção.',
+          'Se nenhuma função do catálogo tiver o atributo preenchido, o campo exibe o aviso "Nenhuma função participa do Processo de Ocupação — preencha o atributo no cadastro de Funções".',
         ],
       },
       {
@@ -982,6 +984,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Para alterar o edital ou as funções vinculadas, use "Editar" — é possível adicionar e remover funções da lista, e as alterações são gravadas com auditoria.',
           'Para excluir, use "Excluir" e confirme no diálogo — a ação não pode ser desfeita; prefira restringir o período se quiser apenas impedir novas inscrições.',
           'Acompanhe o badge de situação na listagem (Agendado / Inscrições Abertas / Encerrado) para saber em que ponto do período o edital está.',
+          'Para habilitar uma função como opção do edital, abra o cadastro de Funções (Cadastros de Apoio) e preencha o card "Função participa do Processo de Ocupação de Funções" — a função aparece na lista do edital no próximo carregamento da tela (dependência dinâmica, sem lista fixa em código).',
         ],
       },
       {
@@ -989,7 +992,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Na inscrição, o candidato vê SOMENTE editais com inscrições abertas (data de hoje dentro do período) e só pode escolher funções vinculadas ao edital selecionado.',
           'Um edital sem funções vinculadas não oferece opções ao candidato — vincule funções antes de abrir o período.',
-          'As funções listadas vêm do catálogo de Funções (Cadastros de Apoio), carregadas a partir dos cargos cadastrados.',
+          'As funções do campo "Funções vinculadas" vêm do catálogo de Funções (Cadastros de Apoio) e são filtradas dinamicamente: só entram as com "Processo de Ocupação de Funções" preenchido; o filtro vale apenas para a escolha de novas funções no formulário — funções já vinculadas continuam sendo exibidas na listagem e na inscrição do candidato.',
           'A situação do edital é apenas derivada: não existe campo de situação para digitar; mudar as datas muda a situação.',
         ],
       },
@@ -997,7 +1000,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         titulo: 'Permissões e auditoria',
         itens: [
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar): sem "Pode Editar" a tela abre somente para consulta.',
-          'Criações, alterações e exclusões de editais são registradas na Auditoria (entidade "Edital de Ocupação de Função"), com autor e data/hora.',
+          'Criações, alterações e exclusões de editais são registradas na Auditoria (entidade "Edital de Ocupação de Função"), com autor e data/hora, o código do registro (EDT-XXXX via registro_codigo) e a descrição com o nome do edital; o filtro de funções participantes não altera o que é gravado.',
         ],
       },
     ],

@@ -31,6 +31,13 @@ import {
 } from '@/services/editais-ocupacao-funcoes'
 import { getCargos, getFuncoes } from '@/services/apoio'
 import type { Funcao } from '@/types/gestao-escolar'
+import { rotuloProcessoOcupacao } from '@/types/gestao-escolar'
+
+/** Rótulo da função com o processo entre parênteses quando o atributo está preenchido. */
+const rotuloComProcesso = (f: Funcao): string => {
+  const processo = rotuloProcessoOcupacao(f.processo_ocupacao)
+  return processo ? `${f.nome} (${processo})` : f.nome
+}
 
 const ROTULO_SITUACAO = {
   AGENDADO: { texto: 'Agendado', classe: 'bg-blue-100 text-blue-800' },
@@ -69,6 +76,8 @@ export const EditalOcupacaoFuncoesPage = () => {
   const carregar = useCallback(async () => {
     setCarregando(true)
     try {
+      // Carrega o catálogo COMPLETO (dependência dinâmica): a lista de opções
+      // do formulário é derivada dele a cada carregamento, nunca fixa em código.
       const [lista, funcoesTodas] = await Promise.all([getEditaisOcupacaoFuncoes(), getFuncoes()])
       setEditais(lista)
       setFuncoes(funcoesTodas)
@@ -155,6 +164,26 @@ export const EditalOcupacaoFuncoesPage = () => {
   }
 
   const funcoesPorId = useMemo(() => new Map(funcoes.map((f) => [f.id, f])), [funcoes])
+
+  // Opções do campo "Funções vinculadas ao edital": SOMENTE funções do catálogo
+  // com o atributo "Processo de Ocupação de Funções" preenchido (não nulo).
+  // Dependência dinâmica: derivada do catálogo a cada carregamento — função que
+  // receber o atributo depois passa a constar aqui no próximo carregamento.
+  const funcoesParticipantes = useMemo(
+    () => funcoes.filter((f) => !!f.processo_ocupacao),
+    [funcoes],
+  )
+  // Funções já vinculadas ao edital em edição que deixaram de participar
+  // (processo_ocupacao nulo): permanecem no vínculo salvo, só não são
+  // oferecidas como nova opção — e são sinalizadas como "fora do processo".
+  const funcoesForaDoProcessoVinculadas = useMemo(
+    () => funcoes.filter((f) => !f.processo_ocupacao && form.funcao_ids.includes(f.id)),
+    [funcoes, form.funcao_ids],
+  )
+  // Catálogo não traz mais nenhuma função participante (todas nulas ou vazio):
+  // estado vazio orientativo no lugar da lista silenciosa.
+  const semFuncoesParticipantes =
+    funcoesParticipantes.length === 0 && funcoesForaDoProcessoVinculadas.length === 0
 
   return (
     <div className="space-y-6 p-4 md:p-6">
@@ -280,26 +309,49 @@ export const EditalOcupacaoFuncoesPage = () => {
             <div className="space-y-2">
               <Label>Funções vinculadas ao edital *</Label>
               <p className="text-xs text-muted-foreground">
-                Marque as funções do catálogo que poderão ser escolhidas na inscrição.
+                Marque as funções do catálogo que poderão ser escolhidas na inscrição. A lista
+                mostra somente funções com o atributo "Processo de Ocupação de Funções" preenchido
+                no cadastro de Funções.
               </p>
               <div className="max-h-60 space-y-2 overflow-y-auto rounded-md border p-3">
-                {funcoes.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Nenhuma função cadastrada.</p>
+                {semFuncoesParticipantes ? (
+                  <p className="text-sm text-muted-foreground">
+                    Nenhuma função participa do Processo de Ocupação — preencha o atributo no
+                    cadastro de Funções.
+                  </p>
                 ) : (
-                  funcoes.map((f) => (
-                    <label
-                      key={f.id}
-                      htmlFor={`fn-ocup-${f.id}`}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Checkbox
-                        id={`fn-ocup-${f.id}`}
-                        checked={form.funcao_ids.includes(f.id)}
-                        onCheckedChange={() => toggleFuncao(f.id)}
-                      />
-                      <span>{f.nome}</span>
-                    </label>
-                  ))
+                  <>
+                    {funcoesParticipantes.map((f) => (
+                      <label
+                        key={f.id}
+                        htmlFor={`fn-ocup-${f.id}`}
+                        className="flex items-center gap-2 text-sm"
+                      >
+                        <Checkbox
+                          id={`fn-ocup-${f.id}`}
+                          checked={form.funcao_ids.includes(f.id)}
+                          onCheckedChange={() => toggleFuncao(f.id)}
+                        />
+                        <span>{rotuloComProcesso(f)}</span>
+                      </label>
+                    ))}
+                    {funcoesForaDoProcessoVinculadas.map((f) => (
+                      <label
+                        key={f.id}
+                        htmlFor={`fn-ocup-${f.id}`}
+                        className="flex items-center gap-2 text-sm"
+                      >
+                        <Checkbox
+                          id={`fn-ocup-${f.id}`}
+                          checked
+                          onCheckedChange={() => toggleFuncao(f.id)}
+                        />
+                        <span className="italic text-muted-foreground">
+                          {rotuloComProcesso(f)} — fora do processo
+                        </span>
+                      </label>
+                    ))}
+                  </>
                 )}
               </div>
               {form.funcao_ids.length > 0 && (
