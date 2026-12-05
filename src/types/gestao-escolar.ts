@@ -365,6 +365,7 @@ export type SistemaMenuKey =
   | 'etapas'
   | 'anos_series'
   | 'especializacoes'
+  | 'genero'
   | 'configuracao_rh'
   | 'vagas'
   | 'gera_lista_vagas_abertas'

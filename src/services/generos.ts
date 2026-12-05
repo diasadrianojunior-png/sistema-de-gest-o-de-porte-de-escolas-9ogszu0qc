@@ -96,8 +96,8 @@ export async function salvarGenero(input: SalvarGeneroInput): Promise<Genero> {
     const registro = data as Genero
 
     await registrarAuditoria({
+      registro_codigo: registro.codigo ?? rotuloIdentificacao ?? null,
       entidade: ENTIDADE_AUDITORIA_GENERO,
-      entidade_id: registro.id ?? input.id,
       acao: 'Edição',
       descricao: `Gênero "${registro.nome ?? nome}" editado${
         rotuloIdentificacao && rotuloIdentificacao !== 'novo gênero'
@@ -116,8 +116,8 @@ export async function salvarGenero(input: SalvarGeneroInput): Promise<Genero> {
   const registro = data as Genero
 
   await registrarAuditoria({
+    registro_codigo: registro.codigo ?? null,
     entidade: ENTIDADE_AUDITORIA_GENERO,
-    entidade_id: registro.id,
     acao: 'Inclusão',
     descricao: `Gênero "${registro.nome}" incluído com identificação ${registro.codigo ?? '—'}.`,
     usuario_nome: usuario?.nome,
@@ -150,8 +150,8 @@ export async function deleteGenero(id: string): Promise<void> {
 
   const usuario = await getUsuarioAtualParaAuditoria()
   await registrarAuditoria({
+    registro_codigo: (registro as any)?.codigo ?? null,
     entidade: ENTIDADE_AUDITORIA_GENERO,
-    entidade_id: id,
     acao: 'Exclusão',
     descricao: `Gênero "${(registro as any)?.nome ?? ''}" (${
       (registro as any)?.codigo ?? '—'
