@@ -9,7 +9,14 @@ import {
 } from '@/services/profissionais-cpf-duplicado'
 import { ROTULOS_CLASSIFICACAO } from '@/services/profissionais-importacao-parser'
 
-type FiltroCategoria = 'todos' | 'excecoes' | 'fora_educacao' | 'cpf_vazio_invalido'
+type FiltroCategoria =
+  | 'todos'
+  | 'excecoes'
+  | 'fora_educacao'
+  | 'cpf_vazio_invalido'
+  | 'status_ilegivel'
+  | 'periodo_fora'
+  | 'esp_novas'
 
 const ROTULO_SITUACAO_CPF: Record<SituacaoCpfLinha, string | null> = {
   OK: null,
@@ -23,6 +30,14 @@ const COR_SITUACAO_CPF: Record<Exclude<SituacaoCpfLinha, 'OK'>, string> = {
 }
 
 const OPCOES_ITENS_POR_PAGINA = [10, 50, 100] as const
+
+/** 'AAAA-MM-DD' → 'dd/mm/aaaa' (mantém null/vazio como está). */
+const formatarDataBr = (iso: string | null): string | null => {
+  if (!iso) return null
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return iso
+  return `${m[3]}/${m[2]}/${m[1]}`
+}
 
 const corClassificacao: Record<string, string> = {
   INVALIDO_EXCECAO: 'bg-red-50 text-red-700 border-red-200',
@@ -64,12 +79,31 @@ export function PreviaImportacaoTabela({
     () => linhas.filter((l) => l.situacaoCpf === 'VAZIO' || l.situacaoCpf === 'INVALIDO').length,
     [linhas],
   )
+  const totalStatusIlegivel = useMemo(() => linhas.filter((l) => !l.status).length, [linhas])
+  const totalPeriodoFora = useMemo(
+    () => linhas.filter((l) => l.periodo_fixacao_original && !l.periodo_fixacao).length,
+    [linhas],
+  )
+  const totalEspNovas = useMemo(
+    () =>
+      linhas.filter((l) =>
+        l.formacoes.some((f) => f.classificacao === 'EDUCACAO_SEM_ESPECIALIDADE'),
+      ).length,
+    [linhas],
+  )
 
   const linhasFiltradas = useMemo(() => {
     if (filtro === 'excecoes') return linhas.filter((l) => l.temExcecao)
     if (filtro === 'cpf_vazio_invalido')
       return linhas.filter((l) => l.situacaoCpf === 'VAZIO' || l.situacaoCpf === 'INVALIDO')
     if (filtro === 'fora_educacao') return linhas.filter(temForaDaEducacao)
+    if (filtro === 'status_ilegivel') return linhas.filter((l) => !l.status)
+    if (filtro === 'periodo_fora')
+      return linhas.filter((l) => l.periodo_fixacao_original && !l.periodo_fixacao)
+    if (filtro === 'esp_novas')
+      return linhas.filter((l) =>
+        l.formacoes.some((f) => f.classificacao === 'EDUCACAO_SEM_ESPECIALIDADE'),
+      )
     return linhas
   }, [linhas, filtro])
 
@@ -105,6 +139,9 @@ export function PreviaImportacaoTabela({
             <option value="cpf_vazio_invalido">
               Só CPF vazio/inválido ({totalCpfVazioInvalido})
             </option>
+            <option value="status_ilegivel">Só status ilegível ({totalStatusIlegivel})</option>
+            <option value="periodo_fora">Só período fora do catálogo ({totalPeriodoFora})</option>
+            <option value="esp_novas">Só especializações novas ({totalEspNovas})</option>
           </select>
         </div>
         <div className="space-y-1.5">
@@ -145,6 +182,18 @@ export function PreviaImportacaoTabela({
                 Formações / Especialidade
               </th>
               <th scope="col" className="px-3 py-2 text-left font-semibold">
+                Status
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
+                SAMA
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
+                Período
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
+                Matrículas
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
                 Exceção
               </th>
             </tr>
@@ -152,7 +201,7 @@ export function PreviaImportacaoTabela({
           <tbody>
             {linhasPagina.length === 0 && (
               <tr className="border-t border-slate-100">
-                <td colSpan={6} className="px-3 py-4 text-center text-slate-500">
+                <td colSpan={10} className="px-3 py-4 text-center text-slate-500">
                   Nenhuma linha nesta categoria.
                 </td>
               </tr>
@@ -214,6 +263,73 @@ export function PreviaImportacaoTabela({
                           <Badge variant="outline" className="text-[10px] bg-primary/5">
                             → {f.especialidade}
                           </Badge>
+                        )}
+                      </div>
+                    ))}
+                  </td>
+                  <td className="px-3 py-1.5">
+                    {!l.status && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-amber-50 text-amber-700 border-amber-200"
+                      >
+                        Status ilegível (assumirá PS)
+                      </Badge>
+                    )}
+                    {l.status === 'Fixado' && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-sky-50 text-sky-700 border-sky-200"
+                      >
+                        Fixado
+                      </Badge>
+                    )}
+                    {l.status === 'PS' && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200"
+                      >
+                        PS
+                      </Badge>
+                    )}
+                    {l.status === 'PSS' && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-violet-50 text-violet-700 border-violet-200"
+                      >
+                        PSS
+                      </Badge>
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-slate-600 font-mono text-[11px]">
+                    {l.codigos_sama.length > 0 ? l.codigos_sama.join(', ') : '—'}
+                  </td>
+                  <td className="px-3 py-1.5 text-slate-600">
+                    {l.periodo_fixacao ? (
+                      l.periodo_fixacao
+                    ) : l.periodo_fixacao_original ? (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-amber-50 text-amber-700 border-amber-200"
+                      >
+                        Fora do catálogo
+                      </Badge>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-slate-600">
+                    {l.matriculas.length === 0 && <span className="text-slate-400">—</span>}
+                    {l.matriculas.map((m, idx) => (
+                      <div key={`${m.matricula}-${idx}`} className="whitespace-nowrap">
+                        <span className="font-mono text-[11px] text-slate-700">{m.matricula}</span>
+                        {m.data && (
+                          <span className="text-slate-500"> · {formatarDataBr(m.data)}</span>
+                        )}
+                        {!m.data && m.matricula && (
+                          <span className="ml-1 text-[10px] text-amber-600">
+                            {l.matriculaSemData ? '(sem data legível)' : ''}
+                          </span>
                         )}
                       </div>
                     ))}

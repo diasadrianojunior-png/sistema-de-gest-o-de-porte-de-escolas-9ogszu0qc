@@ -567,20 +567,39 @@ export async function getProfissionais(): Promise<Profissional[]> {
       ),
       inscricoes_ano:profissional_ano_inscricoes(*)
     `,
+    { count: 'exact' },
   )
 
   if (unidadesIds) {
     query = query.in('unidade_escolar_id', unidadesIds)
   }
 
-  const { data: profs, error } = await query.order('created_at', { ascending: false })
+  // Busca completa em blocos de 1000: o PostgREST corta em 1000 linhas por
+  // requisição (o banco já passou disso). Loop com .range() até esgotar,
+  // contando com count:'exact' na primeira página para saber quando parar.
+  const TAM_BLOCO = 1000
+  query = query.order('created_at', { ascending: false })
 
-  if (error) {
-    console.error('Erro ao buscar profissionais:', error)
-    throw error
+  const todos: Profissional[] = []
+  let total = Number.POSITIVE_INFINITY
+  for (let from = 0; from < total; from += TAM_BLOCO) {
+    const to = from + TAM_BLOCO - 1
+    const { data, error, count } = await query.range(from, to)
+    if (error) {
+      console.error('Erro ao buscar profissionais:', error)
+      throw error
+    }
+    const pagina = (data ?? []) as Profissional[]
+    todos.push(...pagina)
+    if (count != null) {
+      total = count
+      if (count === 0) break
+    }
+    // Página menor que o bloco: esgotou.
+    if (pagina.length < TAM_BLOCO) break
   }
 
-  return (profs as Profissional[]) || []
+  return todos
 }
 
 /**

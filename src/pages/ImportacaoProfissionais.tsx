@@ -413,6 +413,58 @@ export default function ImportacaoProfissionais() {
         }
       />
 
+      {previa && previa.statusIlegivel > 0 && (
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          role="status"
+        >
+          <span className="font-medium">
+            {previa.statusIlegivel} linha(s) com status ilegível — assumirá 'PS'.
+          </span>{' '}
+          O Status vazio ou não reconhecido da planilha é gravado como 'PS'.
+        </div>
+      )}
+
+      {previa && previa.periodoForaCatalogo > 0 && (
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          role="status"
+        >
+          <span className="font-medium">
+            {previa.periodoForaCatalogo} linha(s) com período de fixação fora do catálogo
+            (Manhã/Tarde/Integral/Noite) — será gravado vazio.
+          </span>
+        </div>
+      )}
+
+      {previa && previa.matriculasSemData > 0 && (
+        <div
+          className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800"
+          role="status"
+        >
+          <span className="font-medium">
+            {previa.matriculasSemData} linha(s) com matrícula sem data de ingresso legível — a
+            matrícula será gravada sem a data.
+          </span>
+        </div>
+      )}
+
+      {previa && previa.especializacoesNovas.length > 0 && (
+        <div
+          className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800"
+          role="status"
+        >
+          <span className="font-medium">
+            {previa.especializacoesNovas.length} novas especializações serão criadas no catálogo:
+          </span>
+          <ul className="mt-1.5 list-disc list-inside text-xs space-y-0.5">
+            {previa.especializacoesNovas.map((nome) => (
+              <li key={nome}>{nome}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
         {CARDS_TOTAIS.map((c) => (
           <Card key={c.chave}>

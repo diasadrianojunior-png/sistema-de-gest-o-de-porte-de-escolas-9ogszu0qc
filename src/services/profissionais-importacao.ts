@@ -57,6 +57,18 @@ export interface LinhaProfissionalXlsx {
   cargos: string[]
   codigos_sama: string[]
   celulasBrutas: (string | null)[]
+  /** Status da planilha normalizado ('Fixado' | 'PSS' | 'PS') ou null quando ilegível. */
+  status: 'Fixado' | 'PSS' | 'PS' | null
+  /** Status cru da célula, para a prévia sinalizar o ilegível. */
+  status_original: string
+  /** Período de fixação normalizado (catálogo) ou '' quando fora do catálogo/vazio. */
+  periodo_fixacao: string
+  /** Período cru da célula, para sinalizar "fora do catálogo". */
+  periodo_fixacao_original: string
+  /** Pares Matrícula + Data de ingresso lidos da planilha. */
+  matriculas: Array<{ matricula: string; data: string | null }>
+  /** Matrícula presente sem data legível (sinalizado na prévia). */
+  matriculaSemData: boolean
 }
 
 export interface FormacaoPrevia {
@@ -71,6 +83,82 @@ export interface FormacaoPrevia {
 }
 
 export type SituacaoCpfLinha = 'OK' | 'VAZIO' | 'INVALIDO'
+
+/** Normaliza o Status da planilha: trim, case-insensitive, remove sufixos "(a)". */
+export function normalizarStatusPlanilha(valor: string | null | undefined): {
+  status: 'Fixado' | 'PSS' | 'PS' | null
+  original: string
+} {
+  const original = String(valor ?? '').trim()
+  let t = original.toLowerCase()
+  // Remove sufixos "(a)" / "[a]" de Flexado(a), PS(a), PSS(a) etc.
+  t = t.replace(/\s*\([a-zà-ÿ]\)\s*$/i, '').trim()
+  t = t.replace(/\s+/g, ' ')
+  const compacto = t.replace(/\s+/g, '')
+  if (!compacto) return { status: null, original }
+  if (compacto === 'fixado' || compacto === 'fixada') return { status: 'Fixado', original }
+  if (compacto === 'pss') return { status: 'PSS', original }
+  if (compacto === 'ps') return { status: 'PS', original }
+  return { status: null, original }
+}
+
+/** Normaliza o período de fixação para o catálogo Manhã|Tarde|Integral|Noite. */
+export function normalizarPeriodoFixacao(valor: string | null | undefined): {
+  periodo: string
+  original: string
+} {
+  const original = String(valor ?? '').trim()
+  const t = original
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!t) return { periodo: '', original }
+  if (t === 'manha') return { periodo: 'Manhã', original }
+  if (t === 'tarde') return { periodo: 'Tarde', original }
+  if (t === 'integral') return { periodo: 'Integral', original }
+  if (t === 'noite') return { periodo: 'Noite', original }
+  return { periodo: '', original }
+}
+
+/** Converte uma data da planilha (dd/mm/aaaa ou ISO) para 'AAAA-MM-DD' ou null. */
+export function converterDataPlanilha(valor: string | null | undefined): string | null {
+  const t = String(valor ?? '').trim()
+  if (!t) return null
+  // ISO: aaaa-mm-dd
+  const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (iso) {
+    const [, a, m, d] = iso
+    if (Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31)
+      return `${a}-${m}-${d}`
+    return null
+  }
+  // Brasileiro: dd/mm/aaaa (aceita separador - ou .)
+  const br = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)
+  if (br) {
+    const d = Number(br[1])
+    const m = Number(br[2])
+    let a = Number(br[3])
+    if (a < 100) a += a < 50 ? 2000 : 1900
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31 && a >= 1900 && a <= 2200) {
+      const p2 = (n: number) => String(n).padStart(2, '0')
+      return `${a}-${p2(m)}-${p2(d)}`
+    }
+    return null
+  }
+  // Número serial do Excel (dias desde 1899-12-30)
+  if (/^\d{4,6}(\.\d+)?$/.test(t)) {
+    const serial = Number(t)
+    if (serial > 20000 && serial < 80000) {
+      const ms = (serial - 25569) * 86400000
+      const dt = new Date(ms)
+      const p2 = (n: number) => String(n).padStart(2, '0')
+      return `${dt.getUTCFullYear()}-${p2(dt.getUTCMonth() + 1)}-${p2(dt.getUTCDate())}`
+    }
+  }
+  return null
+}
 
 export interface LinhaPreviaImportacao extends LinhaProfissionalXlsx {
   _chave: string
@@ -108,6 +196,14 @@ export interface PreviaImportacao {
   semCpf: number
   /** Linhas com CPF preenchido e dígito verificador inválido — recusa a gravação. */
   cpfInvalido: number
+  /** Linhas com Status ilegível/vazio — a RPC assume 'PS'. */
+  statusIlegivel: number
+  /** Linhas com período de fixação fora do catálogo (preenchido mas inválido). */
+  periodoForaCatalogo: number
+  /** Títulos educacionais sem casamento claro — criarão especialização nova. */
+  especializacoesNovas: string[]
+  /** Linhas com matrícula sem data de ingresso legível. */
+  matriculasSemData: number
   titulosNormalizados: Array<{
     original: string
     titulo: string
@@ -219,11 +315,88 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
       pegarValor(row, mapa, ['especialidade_2', 'especialidade2', 'pós 2', 'pos 2']),
       pegarValor(row, mapa, ['especialidade_3', 'especialidade3', 'pós 3', 'pos 3']),
     ]
+    const statusLido = normalizarStatusPlanilha(
+      pegarValor(row, mapa, ['status', 'status profissional', 'situação', 'situacao']),
+    )
+    const periodoLido = normalizarPeriodoFixacao(
+      pegarValor(row, mapa, [
+        'período de fixação',
+        'periodo de fixacao',
+        'período fixação',
+        'periodo fixacao',
+        'período',
+        'periodo',
+      ]),
+    )
+    // Matrícula(s) + Data de ingresso/admissão: coluna única "matrícula e
+    // ingresso" ou pares "matrícula" + "data de admissão/ingresso".
+    const matriculasLinha: Array<{ matricula: string; data: string | null }> = []
+    let temMatriculaSemData = false
+    const empurrarMatricula = (matricula: string, dataBruta: string) => {
+      const mat = matricula.trim()
+      if (!mat) return
+      const jaTem = matriculasLinha.some((m) => m.matricula === mat)
+      const data = converterDataPlanilha(dataBruta)
+      if (!jaTem) matriculasLinha.push({ matricula: mat, data })
+      else if (data && !matriculasLinha.find((m) => m.matricula === mat)!.data)
+        matriculasLinha.find((m) => m.matricula === mat)!.data = data
+      if (!data && dataBruta.trim()) temMatriculaSemData = true
+    }
+    const colunasMatricula = Object.keys(row).filter(
+      (k) => /matr[íi]cula/i.test(k) && !/ingresso|adm/i.test(k),
+    )
+    const colunasData = Object.keys(row).filter((k) => /(ingresso|admiss[ãa]o|adm)/i.test(k))
+    const colunaUnica = Object.keys(row).find(
+      (k) => /matr[íi]cula/i.test(k) && /ingresso|adm/i.test(k),
+    )
+    if (colunaUnica) {
+      // Ex.: "Matrícula e Ingresso": "12345 01/03/2020" ou "12345 - 01/03/2020"
+      const v = pegarValor(row, mapa, [colunaUnica])
+      if (v) {
+        const partes = v.split(/(?=\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/)
+        let mat = ''
+        for (const parte of partes) {
+          const t = parte.trim()
+          if (!t) continue
+          const data = converterDataPlanilha(t)
+          if (data) {
+            empurrarMatricula(mat, t)
+            mat = ''
+          } else if (/^\d+$/.test(t.replace(/\s/g, ''))) {
+            mat = t.replace(/\s/g, '')
+          } else {
+            mat = mat ? mat : t
+          }
+        }
+        if (mat) empurrarMatricula(mat, '')
+      }
+    } else {
+      const datas = colunasData.map((c) => pegarValor(row, mapa, [c]))
+      colunasMatricula.forEach((col, idx) => {
+        const v = pegarValor(row, mapa, [col])
+        empurrarMatricula(v, datas[idx] ?? datas[0] ?? '')
+      })
+      // Matrícula(s) com data(s) em coluna única separada por ";"
+      if (colunasMatricula.length === 0) {
+        const vMat = pegarValor(row, mapa, ['matrícula', 'matricula'])
+        const vData = pegarValor(row, mapa, [
+          'data de ingresso',
+          'data de admissão',
+          'data de admissao',
+          'ingresso',
+          'admissão',
+          'admissao',
+        ])
+        for (const m of vMat.split(/[;,]/)) {
+          empurrarMatricula(m, vData)
+        }
+      }
+    }
 
     const chave = email || `sem-email::${nome.toLowerCase()}`
     const existente = linhasAgrupadas.get(chave)
     if (existente) {
-      // Acumula cargos/SAMA/células adicionais do mesmo profissional
+      // Acumula cargos/SAMA/células/matrículas adicionais do mesmo profissional
       for (const c of cargos) if (!existente.cargos.includes(c)) existente.cargos.push(c)
       for (const s of codigosSama)
         if (!existente.codigos_sama.includes(s)) existente.codigos_sama.push(s)
@@ -232,6 +405,23 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
       for (let k = 0; k < 3; k++) {
         if (celulas[k] && !existente.celulasBrutas[k]) existente.celulasBrutas[k] = celulas[k]
       }
+      for (const m of matriculasLinha) {
+        const alvo = existente.matriculas.find((x) => x.matricula === m.matricula)
+        if (alvo) {
+          if (m.data && !alvo.data) alvo.data = m.data
+        } else {
+          existente.matriculas.push(m)
+        }
+      }
+      if (statusLido.status && !existente.status) {
+        existente.status = statusLido.status
+        existente.status_original = statusLido.original
+      }
+      if (periodoLido.periodo && !existente.periodo_fixacao) {
+        existente.periodo_fixacao = periodoLido.periodo
+        existente.periodo_fixacao_original = periodoLido.original
+      }
+      if (temMatriculaSemData) existente.matriculaSemData = true
     } else {
       linhasAgrupadas.set(chave, {
         _chave: chave,
@@ -243,6 +433,12 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
         cargos,
         codigos_sama: codigosSama,
         celulasBrutas: celulas,
+        status: statusLido.status,
+        status_original: statusLido.original,
+        periodo_fixacao: periodoLido.periodo,
+        periodo_fixacao_original: periodoLido.original,
+        matriculas: matriculasLinha,
+        matriculaSemData: temMatriculaSemData,
       })
     }
   }
@@ -257,6 +453,10 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
   let ignorados = 0
   let semCpf = 0
   let cpfInvalido = 0
+  let statusIlegivel = 0
+  let periodoForaCatalogo = 0
+  let matriculasSemData = 0
+  const especializacoesNovas = new Set<string>()
 
   for (const grp of linhasAgrupadas.values()) {
     const formacoes: FormacaoPrevia[] = []
@@ -311,6 +511,16 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     if (temEspecialidade) comEspecialidadeAtribuida++
     if (linhas[linhas.length - 1].situacaoCpf === 'VAZIO') semCpf++
     else if (linhas[linhas.length - 1].situacaoCpf === 'INVALIDO') cpfInvalido++
+    if (!grp.status) statusIlegivel++
+    if (grp.periodo_fixacao_original && !grp.periodo_fixacao) periodoForaCatalogo++
+    if (grp.matriculaSemData) matriculasSemData++
+    // Título educacional (não exceção, não fora da educação) sem casamento
+    // claro com o catálogo → a RPC criará especialização nova com esse título.
+    for (const f of formacoes) {
+      if (f.classificacao === 'EDUCACAO_SEM_ESPECIALIDADE') {
+        especializacoesNovas.add(f.titulo)
+      }
+    }
   }
 
   return {
@@ -323,6 +533,10 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     emExcecao,
     semCpf,
     cpfInvalido,
+    statusIlegivel,
+    periodoForaCatalogo,
+    matriculasSemData,
+    especializacoesNovas: [...especializacoesNovas].sort((a, b) => a.localeCompare(b, 'pt-BR')),
     titulosNormalizados: titulosNormalizados.slice(0, 30),
     linhas,
   }
@@ -401,6 +615,12 @@ export async function gravarImportacaoProfissionais(
     linha: String(l.linha),
     cargos: l.cargos,
     codigos_sama: l.codigos_sama,
+    // Status da planilha normalizado (vazio/ilegível → a RPC assume 'PS').
+    status: l.status ?? '',
+    // Período de fixação (catálogo Manhã/Tarde/Integral/Noite) ou vazio.
+    periodo_fixacao: l.periodo_fixacao,
+    // Matrícula(s) + data de ingresso: [{matricula, data 'AAAA-MM-DD' | null}]
+    matriculas: l.matriculas,
     formacoes: l.formacoes
       .filter((f) => f.classificacao !== 'INVALIDO_EXCECAO')
       .map((f) => ({
@@ -409,6 +629,9 @@ export async function gravarImportacaoProfissionais(
         observacao: f.observacao,
         original: f.original,
         ordem: f.ordem,
+        // Título educacional sem casamento claro cria especialização nova
+        // no catálogo (flag lida pela RPC); casamento claro não cria.
+        criar_especializacao_nova: f.classificacao === 'EDUCACAO_SEM_ESPECIALIDADE',
         especialidade_nome: f.especialidade,
       })),
     excecoes: l.formacoes
