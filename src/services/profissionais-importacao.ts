@@ -615,6 +615,9 @@ export async function gravarImportacaoProfissionais(
     linha: String(l.linha),
     cargos: l.cargos,
     codigos_sama: l.codigos_sama,
+    // Código SAMA escalar (primeiro da planilha) — é o campo que a RPC lê
+    // (v_linha->>'codigo_sama'); sem ele gravaria o fallback SEM-SAMA-<hash>.
+    codigo_sama: l.codigos_sama[0] ?? '',
     // Status da planilha normalizado (vazio/ilegível → a RPC assume 'PS').
     status: l.status ?? '',
     // Período de fixação (catálogo Manhã/Tarde/Integral/Noite) ou vazio.
