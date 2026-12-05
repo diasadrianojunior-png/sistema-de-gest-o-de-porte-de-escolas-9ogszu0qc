@@ -399,7 +399,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
           'Identificação: gerada automaticamente pelo sistema na gravação, sequencial no padrão TDO-0001, TDO-0002... — campo somente leitura no formulário (não é digitado).',
           'Nome do Tipo de Documento: texto OBRIGATÓRIO — não pode ficar vazio ou só com espaços; validado no formulário e na gravação (o banco também recusa).',
           'Nome único: não são permitidos dois tipos de documento com o mesmo nome (ignora caixa).',
-          'Emprego do Tipo de Documento: campo OPCIONAL, selecionado entre "Sim", "Não" e "Ocupação de Função" — deixando em "—" o valor fica como não informado. "Ocupação de Função" indica que o tipo de documento se aplica ao processo de Ocupação de Funções.',
+          'Emprego do Tipo de Documento: campo OPCIONAL, com a única opção "Ocupação de Função" — deixando em "—" o valor fica como não informado. "Ocupação de Função" indica que o tipo de documento se aplica ao processo de Ocupação de Funções.',
         ],
       },
       {

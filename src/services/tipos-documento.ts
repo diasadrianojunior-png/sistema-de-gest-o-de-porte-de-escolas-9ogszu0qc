@@ -9,7 +9,7 @@ export interface SalvarTipoDocumentoInput {
   id?: string
   codigo?: string | null
   nome: string
-  /** Valor textual exato gravado no banco: 'Sim' | 'Não' | 'Ocupação de Função' | null (não informado) */
+  /** Valor textual exato gravado no banco: 'Ocupação de Função' | null (não informado) */
   emprego: string | null
 }
 
@@ -25,7 +25,7 @@ export function validarNomeTipoDocumento(nome: string | undefined | null): strin
 }
 
 /** Valores válidos do Emprego do Tipo de Documento (iguais ao CHECK do banco). */
-export const VALORES_EMPREGO_TIPO_DOCUMENTO = ['Sim', 'Não', 'Ocupação de Função'] as const
+export const VALORES_EMPREGO_TIPO_DOCUMENTO = ['Ocupação de Função'] as const
 
 function normalizarNome(nome: string): string {
   return nome.trim().replace(/\s+/g, ' ')

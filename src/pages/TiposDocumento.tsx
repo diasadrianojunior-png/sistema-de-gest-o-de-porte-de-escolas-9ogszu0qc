@@ -368,8 +368,6 @@ export default function TiposDocumento() {
                 onChange={(e) => setEmpregoForm(e.target.value)}
               >
                 <option value="">—</option>
-                <option value="Sim">Sim</option>
-                <option value="Não">Não</option>
                 <option value="Ocupação de Função">Ocupação de Função</option>
               </select>
               <p className="text-xs text-slate-500">
