@@ -970,6 +970,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'Número do edital: gerado automaticamente pelo sistema na gravação (padrão EDT-0001), não é digitado.',
           'Título do edital: texto obrigatório, exibido ao candidato na tela de inscrição.',
+          'Relativo a qual Ano Letivo: campo OBRIGATÓRIO, logo após o título do edital. Combo com os anos de 2020 a 2040; ao criar um edital ele vem preenchido com o ano corrente (alterável) e, na edição, vem marcado com o ano gravado. Salvar sem o Ano Letivo é bloqueado com o aviso "Informe o Ano Letivo do edital". O valor fica na coluna "Ano Letivo" da listagem e entra na descrição dos registros de Auditoria (ex.: "Ano Letivo: 2026").',
           'Início das inscrições e Término das inscrições: datas obrigatórias que definem o período de inscrição.',
           'Situação: derivada automaticamente das datas e da data de hoje — Agendado (antes do início), Inscrições Abertas (dentro do período) e Encerrado (após o término).',
           'Funções vinculadas: lista de funções do catálogo (Cadastros de Apoio) que poderão ser escolhidas na inscrição; ao menos uma deve ser vinculada. A lista oferece SOMENTE as funções que têm o atributo "Processo de Ocupação de Funções" preenchido — cada rótulo traz o processo entre parênteses (ex.: "PROF. NAEE — Professor(a) NAEE").',
@@ -980,7 +981,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
       {
         titulo: 'Como usar',
         itens: [
-          'Clique em "Novo Edital", informe o título, as datas de início e término das inscrições e marque as funções vinculadas; o número EDT-XXXX é gerado automaticamente.',
+          'Clique em "Novo Edital", informe o título, o Ano Letivo (obrigatório, entre 2020 e 2040), as datas de início e término das inscrições e marque as funções vinculadas; o número EDT-XXXX é gerado automaticamente.',
           'Para alterar o edital ou as funções vinculadas, use "Editar" — é possível adicionar e remover funções da lista, e as alterações são gravadas com auditoria.',
           'Para excluir, use "Excluir" e confirme no diálogo — a ação não pode ser desfeita; prefira restringir o período se quiser apenas impedir novas inscrições.',
           'Acompanhe o badge de situação na listagem (Agendado / Inscrições Abertas / Encerrado) para saber em que ponto do período o edital está.',

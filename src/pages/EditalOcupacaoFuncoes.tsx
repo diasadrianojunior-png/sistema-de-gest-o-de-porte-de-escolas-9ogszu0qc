@@ -11,6 +11,13 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BotaoAjudaModulo } from '@/components/BotaoAjudaModulo'
@@ -32,6 +39,7 @@ import {
 import { getCargos, getFuncoes } from '@/services/apoio'
 import type { Funcao } from '@/types/gestao-escolar'
 import { rotuloProcessoOcupacao } from '@/types/gestao-escolar'
+import { ANOS_LETIVOS } from '@/pages/Etapas'
 
 /** Rótulo da função com o processo entre parênteses quando o atributo está preenchido. */
 const rotuloComProcesso = (f: Funcao): string => {
@@ -45,9 +53,12 @@ const ROTULO_SITUACAO = {
   ENCERRADO: { texto: 'Encerrado', classe: 'bg-gray-100 text-gray-800' },
 } as const
 
+const ANO_CORRENTE = new Date().getFullYear()
+
 interface FormEdital {
   id?: string
   titulo: string
+  ano_letivo: string
   data_inicio_inscricao: string
   data_termino_inscricao: string
   funcao_ids: string[]
@@ -55,6 +66,7 @@ interface FormEdital {
 
 const FORM_VAZIO: FormEdital = {
   titulo: '',
+  ano_letivo: String(ANO_CORRENTE),
   data_inicio_inscricao: '',
   data_termino_inscricao: '',
   funcao_ids: [],
@@ -104,6 +116,7 @@ export const EditalOcupacaoFuncoesPage = () => {
     setForm({
       id: e.id,
       titulo: e.titulo,
+      ano_letivo: String(e.ano_letivo),
       data_inicio_inscricao: e.data_inicio_inscricao.slice(0, 10),
       data_termino_inscricao: e.data_termino_inscricao.slice(0, 10),
       funcao_ids: e.funcoes.map((f) => f.id),
@@ -123,9 +136,19 @@ export const EditalOcupacaoFuncoesPage = () => {
   const salvar = async () => {
     setSalvando(true)
     try {
+      if (!form.ano_letivo) {
+        toast({
+          title: 'Campo obrigatório',
+          description: 'Informe o Ano Letivo do edital.',
+          variant: 'destructive',
+        })
+        setSalvando(false)
+        return
+      }
       await salvarEditalOcupacao({
         id: form.id,
         titulo: form.titulo,
+        ano_letivo: parseInt(form.ano_letivo, 10),
         data_inicio_inscricao: form.data_inicio_inscricao,
         data_termino_inscricao: form.data_termino_inscricao,
         funcao_ids: form.funcao_ids,
@@ -229,6 +252,7 @@ export const EditalOcupacaoFuncoesPage = () => {
                           <Badge className={s.classe}>{s.texto}</Badge>
                         </div>
                         <p className="font-medium">{e.titulo}</p>
+                        <p className="text-sm text-muted-foreground">Ano Letivo: {e.ano_letivo}</p>
                         <p className="text-sm text-muted-foreground">
                           Inscrições:{' '}
                           {e.data_inicio_inscricao.slice(0, 10).split('-').reverse().join('/')} a{' '}
@@ -281,6 +305,24 @@ export const EditalOcupacaoFuncoesPage = () => {
                 onChange={(ev) => setForm((f) => ({ ...f, titulo: ev.target.value }))}
                 autoComplete="off"
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="ano-letivo-edital-ocupacao">Relativo a qual Ano Letivo *</Label>
+              <Select
+                value={form.ano_letivo}
+                onValueChange={(v) => setForm((f) => ({ ...f, ano_letivo: v }))}
+              >
+                <SelectTrigger id="ano-letivo-edital-ocupacao" className="w-full">
+                  <SelectValue placeholder="Selecione o Ano Letivo" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ANOS_LETIVOS.map((a) => (
+                    <SelectItem key={a} value={String(a)}>
+                      {a}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">

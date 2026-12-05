@@ -148,6 +148,7 @@ export const salvarEditalOcupacao = async (
 
   const payload = {
     titulo: input.titulo.trim(),
+    ano_letivo: input.ano_letivo,
     data_inicio_inscricao: input.data_inicio_inscricao,
     data_termino_inscricao: input.data_termino_inscricao,
   }
@@ -168,7 +169,8 @@ export const salvarEditalOcupacao = async (
       entidade: ENTIDADE_AUDITORIA_EDITAL_OCUPACAO,
       registro_codigo: data.identificador ?? null,
       acao: 'Edição',
-      descricao: `Edital ${data.identificador ?? ''} — ${data.titulo} atualizado`.trim(),
+      descricao:
+        `Edital ${data.identificador ?? ''} — ${data.titulo} atualizado (Ano Letivo: ${data.ano_letivo})`.trim(),
       usuario_id: usuario?.id,
       usuario_nome: usuario?.nome,
     })
@@ -185,7 +187,8 @@ export const salvarEditalOcupacao = async (
       entidade: ENTIDADE_AUDITORIA_EDITAL_OCUPACAO,
       registro_codigo: data.identificador ?? null,
       acao: 'Criação',
-      descricao: `Edital ${data.identificador ?? ''} — ${data.titulo} criado`.trim(),
+      descricao:
+        `Edital ${data.identificador ?? ''} — ${data.titulo} criado (Ano Letivo: ${data.ano_letivo})`.trim(),
       usuario_id: usuario?.id,
       usuario_nome: usuario?.nome,
     })
@@ -220,7 +223,8 @@ export const deleteEditalOcupacao = async (edital: EditalOcupacaoCarregado): Pro
     entidade: ENTIDADE_AUDITORIA_EDITAL_OCUPACAO,
     registro_codigo: edital.identificador ?? null,
     acao: 'Exclusão',
-    descricao: `Edital ${edital.identificador ?? ''} — ${edital.titulo} excluído`.trim(),
+    descricao:
+      `Edital ${edital.identificador ?? ''} — ${edital.titulo} excluído (Ano Letivo: ${edital.ano_letivo})`.trim(),
     usuario_id: usuario?.id,
     usuario_nome: usuario?.nome,
   })
