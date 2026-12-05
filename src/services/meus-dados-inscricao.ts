@@ -23,22 +23,24 @@ export type VagaOcupadaAutoatendimento = {
 }
 
 export type MeusDadosProfissional = {
-  id: string
-  codigo: string | null
-  nome: string
-  cpf: string | null
-  data_nascimento: string | null
-  genero_id: string | null
-  etnia_id: string | null
-  estado_civil_id: string | null
-  fone_residencial: string | null
-  fone_celular: string | null
-  fone_recados: string | null
-  email_profissional: string | null
-  matriculas_admissoes: { matricula: string; data_admissao: string | null }[]
-  status_profissional: string | null
-  classificacao_concurso: string | null
-  periodo_fixacao: string | null
+  profissional: {
+    id: string
+    codigo: string | null
+    nome: string
+    cpf: string | null
+    data_nascimento: string | null
+    genero_id: string | null
+    etnia_id: string | null
+    estado_civil_id: string | null
+    fone_residencial: string | null
+    fone_celular: string | null
+    fone_recados: string | null
+    email_profissional: string | null
+    matriculas_admissoes: { matricula: string; data_admissao: string | null }[]
+    status_profissional: string | null
+    classificacao_concurso: string | null
+    periodo_fixacao: string | null
+  } | null
   vaga: VagaOcupadaAutoatendimento | null
   origem: OrigemProfissionalAutoatendimento
 }
@@ -78,7 +80,7 @@ const ERRO_SESSAO = 'Sessão expirada: faça login novamente para atualizar seus
 const ERRO_SEM_EMAIL =
   'Não foi possível identificar seu e-mail institucional. Seu acesso precisa estar vinculado a um e-mail válido.'
 
-function erroMensagem(err: unknown, fallback: string): string {
+export function erroMensagem(err: unknown, fallback: string): string {
   const e = err as { message?: string; details?: string; hint?: string } | null
   if (e && typeof e.message === 'string' && e.message.trim()) return e.message
   if (e && typeof e.details === 'string' && e.details.trim()) return e.details
@@ -88,16 +90,20 @@ function erroMensagem(err: unknown, fallback: string): string {
 /**
  * Localiza o profissional da conta logada pelo E-MAIL institucional (sem RLS de
  * unidade — o candidato pode não ter vínculo de unidade; vê apenas o próprio).
- * Retorna null quando nenhum profissional tem esse e-mail (abre para criação).
+ * A RPC restringe a leitura ao e-mail do JWT. Retorna null quando nenhum
+ * profissional tem esse e-mail (formulário abre vazio para criação).
  */
 export async function getMeuProfissional(
-  emailLogado: string,
+  anoLetivoAlvo: number,
 ): Promise<MeusDadosProfissional | null> {
-  const email = (emailLogado || '').trim().toLowerCase()
-  if (!email) return null
+  const { data: userData, error: userErr } = await supabase.auth.getUser()
+  if (userErr || !userData?.user) throw new Error(ERRO_SESSAO)
+  const email = (userData.user.email || '').trim().toLowerCase()
+  if (!email) throw new Error(ERRO_SEM_EMAIL)
 
   const { data, error } = await supabase.rpc('obter_meus_dados_profissional', {
     p_email: email,
+    p_ano_letivo: anoLetivoAlvo,
   })
   if (error) throw new Error(erroMensagem(error, 'Erro ao carregar seus dados.'))
 
@@ -111,24 +117,26 @@ export async function getMeuProfissional(
 
   const v = row?.vaga
   return {
-    id: String(p.id),
-    codigo: (p.codigo as string) ?? null,
-    nome: (p.nome as string) ?? '',
-    cpf: (p.cpf as string) ?? null,
-    data_nascimento: (p.data_nascimento as string) ?? null,
-    genero_id: (p.genero_id as string) ?? null,
-    etnia_id: (p.etnia_id as string) ?? null,
-    estado_civil_id: (p.estado_civil_id as string) ?? null,
-    fone_residencial: (p.fone_residencial as string) ?? null,
-    fone_celular: (p.fone_celular as string) ?? null,
-    fone_recados: (p.fone_recados as string) ?? null,
-    email_profissional: ((p.email_profissional as string) ?? email) || null,
-    matriculas_admissoes: Array.isArray(p.matriculas_admissoes)
-      ? (p.matriculas_admissoes as { matricula: string; data_admissao: string | null }[])
-      : [],
-    status_profissional: (p.status_profissional as string) ?? null,
-    classificacao_concurso: (p.classificacao_concurso as string) ?? null,
-    periodo_fixacao: (p.periodo_fixacao as string) ?? null,
+    profissional: {
+      id: String(p.id),
+      codigo: (p.codigo as string) ?? null,
+      nome: (p.nome as string) ?? '',
+      cpf: (p.cpf as string) ?? null,
+      data_nascimento: (p.data_nascimento as string) ?? null,
+      genero_id: (p.genero_id as string) ?? null,
+      etnia_id: (p.etnia_id as string) ?? null,
+      estado_civil_id: (p.estado_civil_id as string) ?? null,
+      fone_residencial: (p.fone_residencial as string) ?? null,
+      fone_celular: (p.fone_celular as string) ?? null,
+      fone_recados: (p.fone_recados as string) ?? null,
+      email_profissional: ((p.email_profissional as string) ?? email) || null,
+      matriculas_admissoes: Array.isArray(p.matriculas_admissoes)
+        ? (p.matriculas_admissoes as { matricula: string; data_admissao: string | null }[])
+        : [],
+      status_profissional: (p.status_profissional as string) ?? null,
+      classificacao_concurso: (p.classificacao_concurso as string) ?? null,
+      periodo_fixacao: (p.periodo_fixacao as string) ?? null,
+    },
     vaga: v
       ? {
           id: String(v.id),
@@ -151,8 +159,8 @@ export async function getMeuProfissional(
  * Grava a Etapa 1 via RPC `salvar_meus_dados_profissional` (SECURITY DEFINER):
  * atualiza o profissional (sempre o do e-mail logado), cria o profissional se o
  * e-mail não casar com nenhum, e cria/atualiza a vaga ocupada no ano (edital − 1)
- * sem duplicar (único por profissional+ano via profissional_vagas).
- * Auditoria de autoatendimento com registro_codigo (PRO-XXXX e código da vaga).
+ * sem duplicar. Auditoria de autoatendimento com registro_codigo (PRO-XXXX e código
+ * da vaga). Recusa e-mail divergente da conta logada (validação na RPC).
  */
 export async function salvarMeusDados(
   anoLetivoAlvo: number,
@@ -167,7 +175,7 @@ export async function salvarMeusDados(
     p_email: email,
     p_ano_letivo: anoLetivoAlvo,
     p_nome: input.nome.trim(),
-    p_cpf: input.cpf.replace(/\D/g, ''),
+    p_cpf: (input.cpf || '').replace(/\D/g, ''),
     p_data_nascimento: input.data_nascimento || null,
     p_genero_id: input.genero_id || null,
     p_etnia_id: input.etnia_id || null,
@@ -175,7 +183,8 @@ export async function salvarMeusDados(
     p_fone_residencial: input.fone_residencial || null,
     p_fone_celular: input.fone_celular || null,
     p_fone_recados: input.fone_recados || null,
-    p_matricula: input.matricula.trim(),
+    p_codigo_sama: null,
+    p_matricula: (input.matricula || '').trim(),
     p_data_admissao: input.data_admissao || null,
     p_status_profissional: input.status_profissional,
     p_classificacao_concurso: input.classificacao_concurso?.trim() || null,
@@ -191,16 +200,7 @@ export async function salvarMeusDados(
     )
   }
 
-  const r = data as {
-    profissional_id: string
-    profissional_codigo: string | null
-    profissional_nome: string
-    vaga_id: string | null
-    vaga_codigo: string | null
-    profissional_criado: boolean
-    vaga_criada: boolean
-    vaga_atualizada: boolean
-  }
+  const r = data as ResultadoSalvarMeusDados
 
   await registrarAuditoria({
     entidade: 'Inscrição Ocupação de Funções',
