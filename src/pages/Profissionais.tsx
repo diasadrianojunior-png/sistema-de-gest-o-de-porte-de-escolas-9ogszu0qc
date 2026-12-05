@@ -1928,7 +1928,10 @@ export default function Profissionais() {
                 </p>
                 <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-3">
                   <div>
-                    <Label htmlFor="profissional-genero" className="text-xs font-semibold text-slate-700">
+                    <Label
+                      htmlFor="profissional-genero"
+                      className="text-xs font-semibold text-slate-700"
+                    >
                       Gênero
                     </Label>
                     <select
@@ -1946,7 +1949,10 @@ export default function Profissionais() {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="profissional-etnia" className="text-xs font-semibold text-slate-700">
+                    <Label
+                      htmlFor="profissional-etnia"
+                      className="text-xs font-semibold text-slate-700"
+                    >
                       Etnia
                     </Label>
                     <select
@@ -1985,7 +1991,10 @@ export default function Profissionais() {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="profissional-fone-residencial" className="text-xs font-semibold text-slate-700">
+                    <Label
+                      htmlFor="profissional-fone-residencial"
+                      className="text-xs font-semibold text-slate-700"
+                    >
                       Fone Residencial
                     </Label>
                     <Input
@@ -2000,7 +2009,10 @@ export default function Profissionais() {
                     />
                   </div>
                   <div>
-                    <Label htmlFor="profissional-fone-celular" className="text-xs font-semibold text-slate-700">
+                    <Label
+                      htmlFor="profissional-fone-celular"
+                      className="text-xs font-semibold text-slate-700"
+                    >
                       Fone Celular
                     </Label>
                     <Input
@@ -2015,7 +2027,10 @@ export default function Profissionais() {
                     />
                   </div>
                   <div>
-                    <Label htmlFor="profissional-fone-recados" className="text-xs font-semibold text-slate-700">
+                    <Label
+                      htmlFor="profissional-fone-recados"
+                      className="text-xs font-semibold text-slate-700"
+                    >
                       Fone de Recados
                     </Label>
                     <Input
@@ -2030,6 +2045,10 @@ export default function Profissionais() {
                     />
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-500 mt-2">
+                  Todos os campos são opcionais. Deixar um campo vazio limpa o valor gravado; os
+                  telefones são gravados exatamente como digitados.
+                </p>
               </div>
 
               {/* Pares Matrícula + Data de Admissão — OBRIGATÓRIO, um card único:
