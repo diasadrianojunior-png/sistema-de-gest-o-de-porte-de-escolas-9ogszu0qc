@@ -681,45 +681,50 @@ export async function reverterImportacaoProfissionais(loteId: string): Promise<{
   }
 }
 
-/** Lista os lotes de importação (para reverter/relançar). */
-export async function carregarLotesImportacao(): Promise<
-  Array<{
-    id: string
-    codigo: string | null
-    arquivo_nome: string
-    total_linhas: number
-    profissionais_novos: number
-    profissionais_atualizados: number
-    formacoes_criadas: number
-    formacoes_atualizadas: number
-    especialidades_atribuidas: number
-    excecoes: number
-    status: string
-    usuario_nome: string | null
-    created_at: string
-  }>
-> {
+export interface LoteImportacaoLista {
+  id: string
+  codigo: string | null
+  arquivo_nome: string
+  total_linhas: number
+  profissionais_novos: number
+  profissionais_atualizados: number
+  formacoes_criadas: number
+  formacoes_atualizadas: number
+  especialidades_atribuidas: number
+  excecoes: number
+  status: string
+  usuario_nome: string | null
+  created_at: string
+  /** false = lote do mecanismo antigo, sem rastreio em importacoes_profissionais_itens. */
+  tem_rastreio: boolean
+}
+
+/** Lista os lotes de importação (para reverter/relançar), marcando quais têm rastreio detalhado. */
+export async function carregarLotesImportacao(): Promise<Array<LoteImportacaoLista>> {
   const { data, error } = await supabase
     .from('importacoes_profissionais_lote')
     .select('*')
     .order('created_at', { ascending: false })
     .limit(50)
   if (error) throw error
-  return (data ?? []) as Array<{
-    id: string
-    codigo: string | null
-    arquivo_nome: string
-    total_linhas: number
-    profissionais_novos: number
-    profissionais_atualizados: number
-    formacoes_criadas: number
-    formacoes_atualizadas: number
-    especialidades_atribuidas: number
-    excecoes: number
-    status: string
-    usuario_nome: string | null
-    created_at: string
-  }>
+  const lotes = (data ?? []) as unknown as Array<LoteImportacaoLista>
+  if (lotes.length === 0) return []
+
+  // Rastreio detalhado (tabela importacoes_profissionais_itens, criada em 06/12):
+  // lotes sem itens nela são do mecanismo antigo — a reversão deles usa o
+  // fallback do marcador IMP-/SEM-SAMA- no codigo_sama.
+  const { data: itens, error: erroItens } = await (supabase as any)
+    .from('importacoes_profissionais_itens')
+    .select('importacao_lote_id')
+    .in(
+      'importacao_lote_id',
+      lotes.map((l) => l.id),
+    )
+  if (erroItens) throw erroItens
+  const comRastreio = new Set<string>(
+    ((itens ?? []) as Array<{ importacao_lote_id: string }>).map((i) => i.importacao_lote_id),
+  )
+  return lotes.map((l) => ({ ...l, tem_rastreio: comRastreio.has(l.id) }))
 }
 
 /** Carrega as exceções da última importação (lista navegável/corrigível). */

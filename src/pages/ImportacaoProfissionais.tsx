@@ -11,6 +11,7 @@ import {
   previaImportacaoProfissionais,
   gravarImportacaoProfissionais,
   reverterImportacaoProfissionais,
+  type LoteImportacaoLista,
   type LinhaPreviaImportacao,
   type PreviaImportacao,
   type ResultadoImportacao,
@@ -47,22 +48,6 @@ const CARDS_TOTAIS = [
   { chave: 'emExcecao', rotulo: 'Em exceção', classe: 'text-red-600' },
 ] as const
 
-interface LoteImportacao {
-  id: string
-  codigo: string | null
-  arquivo_nome: string
-  total_linhas: number
-  profissionais_novos: number
-  profissionais_atualizados: number
-  formacoes_criadas: number
-  formacoes_atualizadas: number
-  especialidades_atribuidas: number
-  excecoes: number
-  status: string
-  usuario_nome: string | null
-  created_at: string
-}
-
 interface ExcecaoImportacao {
   id: string
   nome_profissional: string
@@ -87,7 +72,7 @@ export default function ImportacaoProfissionais() {
   const [estagioGravacao, setEstagioGravacao] = useState<EstagioGravacao | null>(null)
   const [mensagemGravacao, setMensagemGravacao] = useState<string | null>(null)
   const [resultado, setResultado] = useState<ResultadoImportacao | null>(null)
-  const [lotes, setLotes] = useState<LoteImportacao[]>([])
+  const [lotes, setLotes] = useState<LoteImportacaoLista[]>([])
   const [excecoes, setExcecoes] = useState<ExcecaoImportacao[]>([])
   const inputArquivoRef = useRef<HTMLInputElement>(null)
 
@@ -99,7 +84,7 @@ export default function ImportacaoProfissionais() {
   const carregarListas = useCallback(async () => {
     try {
       const [ls, ex] = await Promise.all([carregarLotesImportacao(), carregarExcecoesImportacao()])
-      setLotes(ls as LoteImportacao[])
+      setLotes(ls)
       setExcecoes(ex as ExcecaoImportacao[])
     } catch {
       toast({
@@ -269,6 +254,22 @@ export default function ImportacaoProfissionais() {
             <Separator />
             <div>
               <h2 className="text-sm font-semibold text-slate-700 mb-2">Lotes recentes</h2>
+              {lotes.some((l) => l.status === 'GRAVADO' && !l.tem_rastreio) && (
+                <div
+                  className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+                  role="status"
+                >
+                  <span className="font-semibold">
+                    Atenção: há lotes antigos sem rastreio detalhado na listagem abaixo.
+                  </span>{' '}
+                  Vieram do mecanismo anterior a 06/12 e não registram quais profissionais criaram.
+                  Ordem recomendada: reverta os lotes antigos (do mais recente para o mais antigo,
+                  ou todos) e depois reimporte a planilha uma única vez com o sistema corrigido — a
+                  reversão de um lote antigo remove os profissionais criados por importação ainda
+                  presentes (marcador IMP- no código SAMA), preservando quem tem vínculo de vaga ou
+                  código SAMA real.
+                </div>
+              )}
               {lotes.length === 0 ? (
                 <p className="text-sm text-slate-500">Nenhuma importação gravada ainda.</p>
               ) : (
@@ -313,9 +314,21 @@ export default function ImportacaoProfissionais() {
                             {l.profissionais_atualizados}
                           </td>
                           <td className="px-3 py-1.5">
-                            <Badge variant="outline" className="text-[10px]">
-                              {l.status}
-                            </Badge>
+                            <div className="flex flex-col items-start gap-1">
+                              <Badge variant="outline" className="text-[10px]">
+                                {l.status}
+                              </Badge>
+                              {!l.tem_rastreio && (
+                                <span
+                                  className="text-[10px] text-amber-800 max-w-[180px]"
+                                  title="Lote do mecanismo antigo, sem rastreio em importacoes_profissionais_itens."
+                                >
+                                  Lote antigo, sem rastreio detalhado — a reversão remove os
+                                  profissionais criados por importação ainda presentes (marcador
+                                  IMP- no código SAMA).
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-3 py-1.5">
                             {l.status === 'GRAVADO' && (
