@@ -24,6 +24,11 @@ import { getConfiguracoesRh } from '@/services/configuracao-rh'
 import { calcularVagasPorNivel, VagaCalculadaMemoria } from '@/services/configuracao-rh-calculo'
 import { getUnidadesPermitidasUsuarioLogado } from './usuario-unidade'
 import {
+  validarOcupanteVaga,
+  sincronizarVinculoOcupanteVaga,
+  removerVinculoOcupanteVaga,
+} from './vagas-sincronizacao'
+import {
   VagaReal,
   StatusVagaReal,
   PeriodoEscola,
@@ -581,18 +586,10 @@ export async function inserirVagaManual(input: InserirVagaManualInput): Promise<
   const statusFinal = calcularStatusPorOcupacao(input.profissionalOcupanteId, statusInformado)
   payload.status = statusFinal === 'PREENCHIDA' ? 'OCUPADA' : statusFinal
 
-  if (input.profissionalOcupanteId) {
-    const { data: prof } = await supabase
-      .from('profissionais')
-      .select('nome')
-      .eq('id', input.profissionalOcupanteId)
-      .maybeSingle()
-    if (prof?.nome) {
-      payload.nome_ocupante = prof.nome
-    }
-  } else {
-    payload.nome_ocupante = null
-  }
+  // Ocupante inexistente/inativo recusa a gravação (nunca deixa vínculo pendente)
+  const ocupanteInfo = await validarOcupanteVaga(input.profissionalOcupanteId)
+  payload.profissional_ocupante_id = ocupanteInfo?.id ?? null
+  payload.nome_ocupante = ocupanteInfo?.nome ?? null
 
   if (input.funcao) {
     payload.funcao = input.funcao
@@ -621,6 +618,22 @@ export async function inserirVagaManual(input: InserirVagaManualInput): Promise<
     .limit(1)
   if (error) throw error
   const vaga = (data || [])[0] as unknown as VagaCompleta
+
+  // Sentido vaga → profissional: criar o vínculo do ocupante em profissional_vagas.
+  // O titular (profissional_titular_id) é apenas referência e NÃO gera vínculo
+  // (regra de negócio definida pelo usuário). Não chama salvarProfissional —
+  // grava o vínculo diretamente, evitando loop entre os dois sentidos.
+  await sincronizarVinculoOcupanteVaga({
+    vagaId: vaga.id,
+    ocupante: ocupanteInfo,
+    ocupanteAnteriorId: null,
+    cargoId: (vaga.cargo_id as string | null) ?? null,
+    titular: !!input.profissionalTitularId && input.profissionalTitularId === ocupanteInfo?.id,
+    vagaCodigo: vaga.codigo,
+    vagaFuncao: vaga.funcao,
+    vagaTipoVinculo: vaga.tipo_vinculo,
+  })
+
   const usuario = await getUsuarioAtualParaAuditoria()
   await registrarAuditoria({
     usuario_nome: usuario?.nome ?? 'Sistema',
@@ -656,15 +669,12 @@ export async function editarVaga(input: EditarVagaManualInput): Promise<VagaComp
   const statusFinal = calcularStatusPorOcupacao(temOcupanteEfetivo, statusInformado)
   payload.status = statusFinal === 'PREENCHIDA' ? 'OCUPADA' : statusFinal
 
+  // Ocupante inexistente/inativo recusa a gravação (nunca deixa vínculo pendente).
+  // No caminho do drilldown (sem UUID de ocupante, apenas nome), preserva o ocupante atual.
+  let ocupanteInfo = await validarOcupanteVaga(input.profissionalOcupanteId)
   if (input.profissionalOcupanteId) {
-    const { data: prof } = await supabase
-      .from('profissionais')
-      .select('nome')
-      .eq('id', input.profissionalOcupanteId)
-      .maybeSingle()
-    if (prof?.nome) {
-      payload.nome_ocupante = prof.nome
-    }
+    payload.profissional_ocupante_id = ocupanteInfo?.id ?? null
+    payload.nome_ocupante = ocupanteInfo?.nome ?? null
   } else if (input.nomeOcupante !== undefined) {
     payload.nome_ocupante = input.nomeOcupante || null
   }
@@ -693,6 +703,36 @@ export async function editarVaga(input: EditarVagaManualInput): Promise<VagaComp
     .limit(1)
   if (error) throw error
   const vaga = (data || [])[0] as unknown as VagaCompleta
+
+  // Sentido vaga → profissional (espelha salvarProfissional): cria/atualiza o vínculo
+  // do ocupante em profissional_vagas e, quando a edição troca o ocupante, remove o
+  // vínculo do anterior com auditoria "Substituição de Vínculo" para ambos.
+  // O titular (profissional_titular_id) é apenas referência e NÃO gera vínculo.
+  // Não chama salvarProfissional — grava o vínculo diretamente, evitando loop.
+  const ocupanteIdAnterior = atual.profissional_ocupante_id ?? null
+  const trocouOcupante = !!ocupanteIdAnterior && ocupanteIdAnterior !== (ocupanteInfo?.id ?? null)
+  // Sincroniza quando a edição toca na ocupação (ocupante UUID, nome do ocupante
+  // — caminho do drilldown —, titular ou status). A edição de outros campos
+  // (período, modalidade, turma...) não mexe no vínculo.
+  const tocaOcupacao =
+    'profissionalOcupanteId' in input ||
+    'statusOcupante' in input ||
+    input.nomeOcupante !== undefined
+  if (tocaOcupacao) {
+    await sincronizarVinculoOcupanteVaga({
+      vagaId: vaga.id,
+      ocupante: ocupanteInfo,
+      ocupanteAnteriorId: trocouOcupante ? ocupanteIdAnterior : null,
+      ocupanteAnteriorNome: atual.profissional_ocupante?.nome ?? null,
+      ocupanteAnteriorCodigo: atual.profissional_ocupante?.codigo ?? null,
+      cargoId: (vaga.cargo_id as string | null) ?? null,
+      titular: !!input.profissionalTitularId && input.profissionalTitularId === ocupanteInfo?.id,
+      vagaCodigo: vaga.codigo,
+      vagaFuncao: vaga.funcao,
+      vagaTipoVinculo: vaga.tipo_vinculo,
+    })
+  }
+
   const usuario = await getUsuarioAtualParaAuditoria()
   await registrarAuditoria({
     usuario_nome: usuario?.nome ?? 'Sistema',
@@ -721,6 +761,16 @@ export async function liberarVaga(id: string): Promise<VagaCompleta> {
     .limit(1)
   if (error) throw error
   const vaga = (data || [])[0] as unknown as VagaCompleta
+
+  // Sentido vaga → profissional: remover o vínculo do ocupante em
+  // profissional_vagas (antes ficava órfão), com auditoria da remoção.
+  await removerVinculoOcupanteVaga(id, atual.profissional_ocupante_id, {
+    vagaCodigo: atual.codigo,
+    vagaFuncao: atual.funcao,
+    ocupanteNome: atual.profissional_ocupante?.nome ?? atual.nome_ocupante,
+    ocupanteCodigo: atual.profissional_ocupante?.codigo ?? null,
+  })
+
   const usuario = await getUsuarioAtualParaAuditoria()
   await registrarAuditoria({
     usuario_nome: usuario?.nome ?? 'Sistema',
