@@ -33,6 +33,7 @@ import {
   FileText,
   ClipboardCheck,
   ArrowRightLeft,
+  ArrowLeftRight,
   HandHeart,
   FileSpreadsheet,
   Table2,
@@ -69,13 +70,17 @@ export default function Layout() {
   const [cadastrosMestresExpanded, setCadastrosMestresExpanded] = useState(false)
   const [cadastrosApoioExpanded, setCadastrosApoioExpanded] = useState(false)
   const [administracaoExpanded, setAdministracaoExpanded] = useState(false)
-  const [processamentoExpanded, setProcessamentoExpanded] = useState(false)
+  const [ocupacaoExpanded, setOcupacaoExpanded] = useState(false)
+  const [distribuicaoExpanded, setDistribuicaoExpanded] = useState(false)
+  const [movimentacaoExpanded, setMovimentacaoExpanded] = useState(false)
 
   // Estados dos popovers quando a barra está recolhida
   const [mestresPopoverOpen, setMestresPopoverOpen] = useState(false)
   const [apoioPopoverOpen, setApoioPopoverOpen] = useState(false)
   const [administracaoPopoverOpen, setAdministracaoPopoverOpen] = useState(false)
-  const [processamentoPopoverOpen, setProcessamentoPopoverOpen] = useState(false)
+  const [ocupacaoPopoverOpen, setOcupacaoPopoverOpen] = useState(false)
+  const [distribuicaoPopoverOpen, setDistribuicaoPopoverOpen] = useState(false)
+  const [movimentacaoPopoverOpen, setMovimentacaoPopoverOpen] = useState(false)
 
   useEffect(() => {
     if (!loading && !user) {
@@ -127,7 +132,14 @@ export default function Layout() {
   const isGeraListaVagasAbertasActive =
     location.pathname === '/cadastros-mestres/gera-lista-vagas-abertas'
   const isMestresActive =
-    location.pathname.startsWith('/cadastros-mestres') || isConfigRhActive || isVagasActive
+    (location.pathname.startsWith('/cadastros-mestres') &&
+      !isDistribuicaoGrupoActive &&
+      !isEditaisMovimentacaoActive) ||
+    isConfigRhActive ||
+    isVagasActive ||
+    isMigracaoVagasActive ||
+    isImportacaoProfissionaisActive ||
+    isImportacaoVagasActive
 
   const isCargosActive = location.pathname === '/cadastros-apoio/cargos'
   const isFuncoesActive = location.pathname === '/cadastros-apoio/funcoes'
@@ -161,7 +173,13 @@ export default function Layout() {
   const isInscricaoOcupacaoActive =
     location.pathname === '/processamento/inscricao-ocupacao-funcoes'
   const isGestaoInscritosActive = location.pathname === '/processamento/gestao-inscritos-edital'
-  const isProcessamentoActive = location.pathname.startsWith('/processamento')
+  // A rota /processamento/* é compartilhada por três grupos de navegação:
+  // Ocupação de Funções, Movimentação e (em Cadastros Mestres) importações/migração.
+  const isOcupacaoGrupoActive =
+    isEditalOcupacaoActive || isInscricaoOcupacaoActive || isGestaoInscritosActive
+  const isDistribuicaoGrupoActive = isDistribuicaoActive || isExcedentesActive
+  const isMovimentacaoGrupoActive =
+    isInscricaoMovimentacaoActive || isManifestacaoInteresseActive || isEditaisMovimentacaoActive
   const isCentralAjudaActive = location.pathname === '/central-ajuda'
 
   // Permissões de visualização por item de menu
@@ -209,9 +227,9 @@ export default function Layout() {
     canViewConfigRh ||
     canViewVagas ||
     canViewGeraListaVagasAbertas ||
-    canViewExcedentes ||
-    canViewDistribuicao ||
-    canViewEditaisMovimentacao
+    canViewMigracaoVagas ||
+    canViewImportacaoProfissionais ||
+    canViewImportacaoVagas
   const showCadastrosApoio =
     canViewCargos ||
     canViewFuncoes ||
@@ -227,15 +245,11 @@ export default function Layout() {
     canViewAuditoria ||
     canViewLimpezaBanco ||
     canViewVinculo
-  const showProcessamento =
-    canViewInscricaoMovimentacao ||
-    canViewMigracaoVagas ||
-    canViewManifestacaoInteresse ||
-    canViewImportacaoProfissionais ||
-    canViewImportacaoVagas ||
-    canViewEditalOcupacao ||
-    canViewInscricaoOcupacao ||
-    canViewGestaoInscritos
+  const showOcupacaoFuncoes =
+    canViewEditalOcupacao || canViewInscricaoOcupacao || canViewGestaoInscritos
+  const showDistribuicao = canViewDistribuicao || canViewExcedentes
+  const showMovimentacao =
+    canViewEditaisMovimentacao || canViewInscricaoMovimentacao || canViewManifestacaoInteresse
 
   // Conteúdo unificado da barra lateral (Sidebar)
   const renderSidebarContent = (isMobile = false) => {
@@ -1090,55 +1104,55 @@ export default function Layout() {
                               <span className="truncate">Gera Lista de Vagas Abertas</span>
                             </NavLink>
                           )}
-                          {canViewExcedentes && (
+                          {canViewMigracaoVagas && (
                             <NavLink
-                              to="/cadastros-mestres/excedentes-distribuicao"
+                              to="/processamento/migracao-vagas"
                               onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Excedentes da Distribuição"
+                              title="Migração de Vagas"
                               className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                                isExcedentesActive
+                                isMigracaoVagasActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
-                              <Users
-                                className={`w-3.5 h-3.5 shrink-0 ${isExcedentesActive ? 'text-white' : 'text-slate-400'}`}
+                              <ArrowRightLeft
+                                className={`w-3.5 h-3.5 shrink-0 ${isMigracaoVagasActive ? 'text-white' : 'text-slate-400'}`}
                               />
-                              <span className="truncate">Excedentes da Distribuição</span>
+                              <span className="truncate">Migração de Vagas</span>
                             </NavLink>
                           )}
-                          {canViewDistribuicao && (
+                          {canViewImportacaoProfissionais && (
                             <NavLink
-                              to="/cadastros-mestres/distribuicao"
+                              to="/processamento/importacao-profissionais"
                               onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Distribuição"
+                              title="Importação de Profissionais"
                               className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                                isDistribuicaoActive
+                                isImportacaoProfissionaisActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
-                              <Users
-                                className={`w-3.5 h-3.5 shrink-0 ${isDistribuicaoActive ? 'text-white' : 'text-slate-400'}`}
+                              <FileSpreadsheet
+                                className={`w-3.5 h-3.5 shrink-0 ${isImportacaoProfissionaisActive ? 'text-white' : 'text-slate-400'}`}
                               />
-                              <span className="truncate">Distribuição</span>
+                              <span className="truncate">Importação de Profissionais</span>
                             </NavLink>
                           )}
-                          {canViewEditaisMovimentacao && (
+                          {canViewImportacaoVagas && (
                             <NavLink
-                              to="/cadastros-mestres/editais-movimentacao"
+                              to="/processamento/importacao-vagas"
                               onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Editais de Movimentação"
+                              title="Importação de Vagas"
                               className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                                isEditaisMovimentacaoActive
+                                isImportacaoVagasActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
-                              <FileText
-                                className={`w-3.5 h-3.5 shrink-0 ${isEditaisMovimentacaoActive ? 'text-white' : 'text-slate-400'}`}
+                              <Table2
+                                className={`w-3.5 h-3.5 shrink-0 ${isImportacaoVagasActive ? 'text-white' : 'text-slate-400'}`}
                               />
-                              <span className="truncate">Editais de Movimentação</span>
+                              <span className="truncate">Importação de Vagas</span>
                             </NavLink>
                           )}
                         </div>
@@ -1404,35 +1418,32 @@ export default function Layout() {
                     </div>
                   ))}
 
-                {/* Item 4.5: Processamento */}
-                {showProcessamento &&
+                {/* Item 4.5: Ocupação de Funções */}
+                {showOcupacaoFuncoes &&
                   (collapsed ? (
-                    <Popover
-                      open={processamentoPopoverOpen}
-                      onOpenChange={setProcessamentoPopoverOpen}
-                    >
-                      <Tooltip open={processamentoPopoverOpen ? false : undefined}>
+                    <Popover open={ocupacaoPopoverOpen} onOpenChange={setOcupacaoPopoverOpen}>
+                      <Tooltip open={ocupacaoPopoverOpen ? false : undefined}>
                         <TooltipTrigger asChild>
                           <PopoverTrigger asChild>
                             <button
                               type="button"
-                              aria-label="Processamento"
+                              aria-label="Ocupação de Funções"
                               className={`flex items-center justify-center w-11 h-11 mx-auto rounded-lg transition-colors cursor-pointer outline-none ${
-                                isProcessamentoActive
+                                isOcupacaoGrupoActive
                                   ? 'bg-primary/10 text-primary shadow-xs ring-1 ring-primary/25'
-                                  : processamentoPopoverOpen
+                                  : ocupacaoPopoverOpen
                                     ? 'bg-slate-100 text-slate-900'
                                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
                               <ClipboardCheck
-                                className={`w-5 h-5 ${isProcessamentoActive ? 'text-primary' : 'text-slate-600'}`}
+                                className={`w-5 h-5 ${isOcupacaoGrupoActive ? 'text-primary' : 'text-slate-600'}`}
                               />
                             </button>
                           </PopoverTrigger>
                         </TooltipTrigger>
                         <TooltipContent side="right" className="text-xs font-medium">
-                          Processamento
+                          Ocupação de Funções
                         </TooltipContent>
                       </Tooltip>
                       <PopoverContent
@@ -1444,81 +1455,17 @@ export default function Layout() {
                         <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1 flex items-center justify-between">
                           <span className="text-xs font-bold text-slate-800 tracking-tight flex items-center gap-1.5">
                             <ClipboardCheck className="w-3.5 h-3.5 text-primary" />
-                            Processamento
+                            Ocupação de Funções
                           </span>
                           <span className="text-[10px] text-slate-400 font-semibold uppercase">
                             Menu
                           </span>
                         </div>
                         <div className="space-y-1">
-                          {canViewInscricaoMovimentacao && (
-                            <NavLink
-                              to="/processamento/inscricao-movimentacao"
-                              onClick={() => setProcessamentoPopoverOpen(false)}
-                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                isInscricaoMovimentacaoActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <ClipboardCheck
-                                className={`w-4 h-4 shrink-0 ${isInscricaoMovimentacaoActive ? 'text-white' : 'text-slate-500'}`}
-                              />
-                              <span>Inscrição para Processo de Movimentação</span>
-                            </NavLink>
-                          )}
-                          {canViewMigracaoVagas && (
-                            <NavLink
-                              to="/processamento/migracao-vagas"
-                              onClick={() => setProcessamentoPopoverOpen(false)}
-                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                isMigracaoVagasActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <ArrowRightLeft
-                                className={`w-4 h-4 shrink-0 ${isMigracaoVagasActive ? 'text-white' : 'text-slate-500'}`}
-                              />
-                              <span>Migração de Vagas</span>
-                            </NavLink>
-                          )}
-                          {canViewManifestacaoInteresse && (
-                            <NavLink
-                              to="/processamento/manifestacao-interesse"
-                              onClick={() => setProcessamentoPopoverOpen(false)}
-                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                isManifestacaoInteresseActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <HandHeart
-                                className={`w-4 h-4 shrink-0 ${isManifestacaoInteresseActive ? 'text-white' : 'text-slate-500'}`}
-                              />
-                              <span>Manifestação de Interesse na Movimentação</span>
-                            </NavLink>
-                          )}
-                          {canViewImportacaoProfissionais && (
-                            <NavLink
-                              to="/processamento/importacao-profissionais"
-                              onClick={() => setProcessamentoPopoverOpen(false)}
-                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                isImportacaoProfissionaisActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <FileSpreadsheet
-                                className={`w-4 h-4 shrink-0 ${isImportacaoProfissionaisActive ? 'text-white' : 'text-slate-500'}`}
-                              />
-                              <span>Importação de Profissionais</span>
-                            </NavLink>
-                          )}
                           {canViewEditalOcupacao && (
                             <NavLink
                               to="/processamento/editais-ocupacao-funcoes"
-                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              onClick={() => setOcupacaoPopoverOpen(false)}
                               className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
                                 isEditalOcupacaoActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
@@ -1531,10 +1478,26 @@ export default function Layout() {
                               <span>Editais de Ocupação de Funções</span>
                             </NavLink>
                           )}
+                          {canViewGestaoInscritos && (
+                            <NavLink
+                              to="/processamento/gestao-inscritos-edital"
+                              onClick={() => setOcupacaoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isGestaoInscritosActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <UserCog
+                                className={`w-4 h-4 shrink-0 ${isGestaoInscritosActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span className="truncate">Gestão de Inscritos por Edital</span>
+                            </NavLink>
+                          )}
                           {canViewInscricaoOcupacao && (
                             <NavLink
                               to="/processamento/inscricao-ocupacao-funcoes"
-                              onClick={() => setProcessamentoPopoverOpen(false)}
+                              onClick={() => setOcupacaoPopoverOpen(false)}
                               className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
                                 isInscricaoOcupacaoActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
@@ -1549,38 +1512,6 @@ export default function Layout() {
                               </span>
                             </NavLink>
                           )}
-                          {canViewGestaoInscritos && (
-                            <NavLink
-                              to="/processamento/gestao-inscritos-edital"
-                              onClick={() => setProcessamentoPopoverOpen(false)}
-                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                isGestaoInscritosActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <UserCog
-                                className={`w-4 h-4 shrink-0 ${isGestaoInscritosActive ? 'text-white' : 'text-slate-500'}`}
-                              />
-                              <span className="truncate">Gestão de Inscritos por Edital</span>
-                            </NavLink>
-                          )}
-                          {canViewImportacaoVagas && (
-                            <NavLink
-                              to="/processamento/importacao-vagas"
-                              onClick={() => setProcessamentoPopoverOpen(false)}
-                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                isImportacaoVagasActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <Table2
-                                className={`w-4 h-4 shrink-0 ${isImportacaoVagasActive ? 'text-white' : 'text-slate-500'}`}
-                              />
-                              <span>Importação de Vagas</span>
-                            </NavLink>
-                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -1589,103 +1520,31 @@ export default function Layout() {
                       <button
                         type="button"
                         onClick={() => {
-                          setProcessamentoExpanded((prev) => !prev)
+                          setOcupacaoExpanded((prev) => !prev)
                         }}
-                        title="Processamento"
+                        title="Ocupação de Funções"
                         className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                          isProcessamentoActive
+                          isOcupacaoGrupoActive
                             ? 'text-primary font-semibold bg-primary/10'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <ClipboardCheck
-                            className={`w-5 h-5 shrink-0 ${isProcessamentoActive ? 'text-primary' : 'text-slate-500'}`}
+                            className={`w-5 h-5 shrink-0 ${isOcupacaoGrupoActive ? 'text-primary' : 'text-slate-500'}`}
                           />
-                          <span className="truncate">Processamento</span>
+                          <span className="truncate">Ocupação de Funções</span>
                         </div>
-                        {processamentoExpanded ? (
+                        {ocupacaoExpanded ? (
                           <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
                         ) : (
                           <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                         )}
                       </button>
 
-                      {/* Submenu do Processamento */}
-                      {processamentoExpanded && (
+                      {/* Submenu de Ocupação de Funções */}
+                      {ocupacaoExpanded && (
                         <div className="mt-1 ml-4 pl-3 border-l-2 border-slate-200 space-y-1 py-1">
-                          {canViewInscricaoMovimentacao && (
-                            <NavLink
-                              to="/processamento/inscricao-movimentacao"
-                              onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Inscrição para Processo de Movimentação"
-                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                                isInscricaoMovimentacaoActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <ClipboardCheck
-                                className={`w-3.5 h-3.5 shrink-0 ${isInscricaoMovimentacaoActive ? 'text-white' : 'text-slate-400'}`}
-                              />
-                              <span className="truncate">
-                                Inscrição para Processo de Movimentação
-                              </span>
-                            </NavLink>
-                          )}
-                          {canViewMigracaoVagas && (
-                            <NavLink
-                              to="/processamento/migracao-vagas"
-                              onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Migração de Vagas"
-                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                                isMigracaoVagasActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <ArrowRightLeft
-                                className={`w-3.5 h-3.5 shrink-0 ${isMigracaoVagasActive ? 'text-white' : 'text-slate-400'}`}
-                              />
-                              <span className="truncate">Migração de Vagas</span>
-                            </NavLink>
-                          )}
-                          {canViewManifestacaoInteresse && (
-                            <NavLink
-                              to="/processamento/manifestacao-interesse"
-                              onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Manifestação de Interesse na Movimentação"
-                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                                isManifestacaoInteresseActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <HandHeart
-                                className={`w-3.5 h-3.5 shrink-0 ${isManifestacaoInteresseActive ? 'text-white' : 'text-slate-400'}`}
-                              />
-                              <span className="truncate">
-                                Manifestação de Interesse na Movimentação
-                              </span>
-                            </NavLink>
-                          )}
-                          {canViewImportacaoProfissionais && (
-                            <NavLink
-                              to="/processamento/importacao-profissionais"
-                              onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Importação de Profissionais"
-                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                                isImportacaoProfissionaisActive
-                                  ? 'bg-primary text-white font-semibold shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                              }`}
-                            >
-                              <FileSpreadsheet
-                                className={`w-3.5 h-3.5 shrink-0 ${isImportacaoProfissionaisActive ? 'text-white' : 'text-slate-400'}`}
-                              />
-                              <span className="truncate">Importação de Profissionais</span>
-                            </NavLink>
-                          )}
                           {canViewEditalOcupacao && (
                             <NavLink
                               to="/processamento/editais-ocupacao-funcoes"
@@ -1701,6 +1560,23 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isEditalOcupacaoActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Editais de Ocupação de Funções</span>
+                            </NavLink>
+                          )}
+                          {canViewGestaoInscritos && (
+                            <NavLink
+                              to="/processamento/gestao-inscritos-edital"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Gestão de Inscritos por Edital"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isGestaoInscritosActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <UserCog
+                                className={`w-3.5 h-3.5 shrink-0 ${isGestaoInscritosActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Gestão de Inscritos por Edital</span>
                             </NavLink>
                           )}
                           {canViewInscricaoOcupacao && (
@@ -1722,38 +1598,347 @@ export default function Layout() {
                               </span>
                             </NavLink>
                           )}
-                          {canViewGestaoInscritos && (
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                {/* Item 4.6: Distribuição */}
+                {showDistribuicao &&
+                  (collapsed ? (
+                    <Popover
+                      open={distribuicaoPopoverOpen}
+                      onOpenChange={setDistribuicaoPopoverOpen}
+                    >
+                      <Tooltip open={distribuicaoPopoverOpen ? false : undefined}>
+                        <TooltipTrigger asChild>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Distribuição"
+                              className={`flex items-center justify-center w-11 h-11 mx-auto rounded-lg transition-colors cursor-pointer outline-none ${
+                                isDistribuicaoGrupoActive
+                                  ? 'bg-primary/10 text-primary shadow-xs ring-1 ring-primary/25'
+                                  : distribuicaoPopoverOpen
+                                    ? 'bg-slate-100 text-slate-900'
+                                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Users
+                                className={`w-5 h-5 ${isDistribuicaoGrupoActive ? 'text-primary' : 'text-slate-600'}`}
+                              />
+                            </button>
+                          </PopoverTrigger>
+                        </TooltipTrigger>
+                        <TooltipContent side="right" className="text-xs font-medium">
+                          Distribuição
+                        </TooltipContent>
+                      </Tooltip>
+                      <PopoverContent
+                        side="right"
+                        align="start"
+                        sideOffset={12}
+                        className="w-64 p-2 rounded-xl shadow-lg border border-slate-200 bg-white"
+                      >
+                        <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1 flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-800 tracking-tight flex items-center gap-1.5">
+                            <Users className="w-3.5 h-3.5 text-primary" />
+                            Distribuição
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-semibold uppercase">
+                            Menu
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          {canViewDistribuicao && (
                             <NavLink
-                              to="/processamento/gestao-inscritos-edital"
-                              onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Gestão de Inscritos por Edital"
-                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                                isGestaoInscritosActive
+                              to="/cadastros-mestres/distribuicao"
+                              onClick={() => setDistribuicaoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isDistribuicaoActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
-                              <UserCog
-                                className={`w-3.5 h-3.5 shrink-0 ${isGestaoInscritosActive ? 'text-white' : 'text-slate-400'}`}
+                              <Users
+                                className={`w-4 h-4 shrink-0 ${isDistribuicaoActive ? 'text-white' : 'text-slate-500'}`}
                               />
-                              <span className="truncate">Gestão de Inscritos por Edital</span>
+                              <span>Distribuição</span>
                             </NavLink>
                           )}
-                          {canViewImportacaoVagas && (
+                          {canViewExcedentes && (
                             <NavLink
-                              to="/processamento/importacao-vagas"
-                              onClick={() => isMobile && setMobileSidebarOpen(false)}
-                              title="Importação de Vagas"
-                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                                isImportacaoVagasActive
+                              to="/cadastros-mestres/excedentes-distribuicao"
+                              onClick={() => setDistribuicaoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isExcedentesActive
                                   ? 'bg-primary text-white font-semibold shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
-                              <Table2
-                                className={`w-3.5 h-3.5 shrink-0 ${isImportacaoVagasActive ? 'text-white' : 'text-slate-400'}`}
+                              <Users
+                                className={`w-4 h-4 shrink-0 ${isExcedentesActive ? 'text-white' : 'text-slate-500'}`}
                               />
-                              <span className="truncate">Importação de Vagas</span>
+                              <span>Excedentes da Distribuição</span>
+                            </NavLink>
+                          )}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  ) : (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDistribuicaoExpanded((prev) => !prev)
+                        }}
+                        title="Distribuição"
+                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                          isDistribuicaoGrupoActive
+                            ? 'text-primary font-semibold bg-primary/10'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Users
+                            className={`w-5 h-5 shrink-0 ${isDistribuicaoGrupoActive ? 'text-primary' : 'text-slate-500'}`}
+                          />
+                          <span className="truncate">Distribuição</span>
+                        </div>
+                        {distribuicaoExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                        )}
+                      </button>
+
+                      {/* Submenu de Distribuição */}
+                      {distribuicaoExpanded && (
+                        <div className="mt-1 ml-4 pl-3 border-l-2 border-slate-200 space-y-1 py-1">
+                          {canViewDistribuicao && (
+                            <NavLink
+                              to="/cadastros-mestres/distribuicao"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Distribuição"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isDistribuicaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Users
+                                className={`w-3.5 h-3.5 shrink-0 ${isDistribuicaoActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Distribuição</span>
+                            </NavLink>
+                          )}
+                          {canViewExcedentes && (
+                            <NavLink
+                              to="/cadastros-mestres/excedentes-distribuicao"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Excedentes da Distribuição"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isExcedentesActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Users
+                                className={`w-3.5 h-3.5 shrink-0 ${isExcedentesActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Excedentes da Distribuição</span>
+                            </NavLink>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                {/* Item 4.7: Movimentação */}
+                {showMovimentacao &&
+                  (collapsed ? (
+                    <Popover
+                      open={movimentacaoPopoverOpen}
+                      onOpenChange={setMovimentacaoPopoverOpen}
+                    >
+                      <Tooltip open={movimentacaoPopoverOpen ? false : undefined}>
+                        <TooltipTrigger asChild>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Movimentação"
+                              className={`flex items-center justify-center w-11 h-11 mx-auto rounded-lg transition-colors cursor-pointer outline-none ${
+                                isMovimentacaoGrupoActive
+                                  ? 'bg-primary/10 text-primary shadow-xs ring-1 ring-primary/25'
+                                  : movimentacaoPopoverOpen
+                                    ? 'bg-slate-100 text-slate-900'
+                                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <ArrowLeftRight
+                                className={`w-5 h-5 ${isMovimentacaoGrupoActive ? 'text-primary' : 'text-slate-600'}`}
+                              />
+                            </button>
+                          </PopoverTrigger>
+                        </TooltipTrigger>
+                        <TooltipContent side="right" className="text-xs font-medium">
+                          Movimentação
+                        </TooltipContent>
+                      </Tooltip>
+                      <PopoverContent
+                        side="right"
+                        align="start"
+                        sideOffset={12}
+                        className="w-64 p-2 rounded-xl shadow-lg border border-slate-200 bg-white"
+                      >
+                        <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1 flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-800 tracking-tight flex items-center gap-1.5">
+                            <ArrowLeftRight className="w-3.5 h-3.5 text-primary" />
+                            Movimentação
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-semibold uppercase">
+                            Menu
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          {canViewEditaisMovimentacao && (
+                            <NavLink
+                              to="/cadastros-mestres/editais-movimentacao"
+                              onClick={() => setMovimentacaoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isEditaisMovimentacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <FileText
+                                className={`w-4 h-4 shrink-0 ${isEditaisMovimentacaoActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Editais de Movimentação</span>
+                            </NavLink>
+                          )}
+                          {canViewInscricaoMovimentacao && (
+                            <NavLink
+                              to="/processamento/inscricao-movimentacao"
+                              onClick={() => setMovimentacaoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isInscricaoMovimentacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <ClipboardCheck
+                                className={`w-4 h-4 shrink-0 ${isInscricaoMovimentacaoActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span className="truncate">
+                                Inscrição para Processo de Movimentação
+                              </span>
+                            </NavLink>
+                          )}
+                          {canViewManifestacaoInteresse && (
+                            <NavLink
+                              to="/processamento/manifestacao-interesse"
+                              onClick={() => setMovimentacaoPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isManifestacaoInteresseActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <HandHeart
+                                className={`w-4 h-4 shrink-0 ${isManifestacaoInteresseActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span className="truncate">
+                                Manifestação de Interesse na Movimentação
+                              </span>
+                            </NavLink>
+                          )}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  ) : (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMovimentacaoExpanded((prev) => !prev)
+                        }}
+                        title="Movimentação"
+                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                          isMovimentacaoGrupoActive
+                            ? 'text-primary font-semibold bg-primary/10'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <ArrowLeftRight
+                            className={`w-5 h-5 shrink-0 ${isMovimentacaoGrupoActive ? 'text-primary' : 'text-slate-500'}`}
+                          />
+                          <span className="truncate">Movimentação</span>
+                        </div>
+                        {movimentacaoExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                        )}
+                      </button>
+
+                      {/* Submenu de Movimentação */}
+                      {movimentacaoExpanded && (
+                        <div className="mt-1 ml-4 pl-3 border-l-2 border-slate-200 space-y-1 py-1">
+                          {canViewEditaisMovimentacao && (
+                            <NavLink
+                              to="/cadastros-mestres/editais-movimentacao"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Editais de Movimentação"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isEditaisMovimentacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <FileText
+                                className={`w-3.5 h-3.5 shrink-0 ${isEditaisMovimentacaoActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Editais de Movimentação</span>
+                            </NavLink>
+                          )}
+                          {canViewInscricaoMovimentacao && (
+                            <NavLink
+                              to="/processamento/inscricao-movimentacao"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Inscrição para Processo de Movimentação"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isInscricaoMovimentacaoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <ClipboardCheck
+                                className={`w-3.5 h-3.5 shrink-0 ${isInscricaoMovimentacaoActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">
+                                Inscrição para Processo de Movimentação
+                              </span>
+                            </NavLink>
+                          )}
+                          {canViewManifestacaoInteresse && (
+                            <NavLink
+                              to="/processamento/manifestacao-interesse"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Manifestação de Interesse na Movimentação"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isManifestacaoInteresseActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <HandHeart
+                                className={`w-3.5 h-3.5 shrink-0 ${isManifestacaoInteresseActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">
+                                Manifestação de Interesse na Movimentação
+                              </span>
                             </NavLink>
                           )}
                         </div>
@@ -2005,17 +2190,45 @@ export default function Layout() {
                   <span className="text-slate-600">Cadastros Mestres</span>
                   <span className="mx-2 text-slate-300">/</span>
                   <span className="text-primary font-semibold">
-                    {isVagasActive
-                      ? 'Cadastro de Vagas'
-                      : isConfigRhActive
-                        ? 'Configuração de Vagas por Nível'
-                        : isPorteEscolaActive
-                          ? 'Porte da Escola por Ano Letivo'
-                          : isProfissionaisActive
-                            ? 'Profissionais'
-                            : isTurmasActive
-                              ? 'Turmas'
-                              : 'Unidades escolares'}
+                    {isImportacaoVagasActive
+                      ? 'Importação de Vagas'
+                      : isImportacaoProfissionaisActive
+                        ? 'Importação de Profissionais'
+                        : isMigracaoVagasActive
+                          ? 'Migração de Vagas'
+                          : isVagasActive
+                            ? 'Cadastro de Vagas'
+                            : isConfigRhActive
+                              ? 'Configuração de Vagas por Nível'
+                              : isPorteEscolaActive
+                                ? 'Porte da Escola por Ano Letivo'
+                                : isProfissionaisActive
+                                  ? 'Profissionais'
+                                  : isTurmasActive
+                                    ? 'Turmas'
+                                    : 'Unidades escolares'}
+                  </span>
+                </>
+              )}
+              {isDistribuicaoGrupoActive && (
+                <>
+                  <span className="text-slate-600">Distribuição</span>
+                  <span className="mx-2 text-slate-300">/</span>
+                  <span className="text-primary font-semibold">
+                    {isDistribuicaoActive ? 'Distribuição' : 'Excedentes da Distribuição'}
+                  </span>
+                </>
+              )}
+              {isMovimentacaoGrupoActive && (
+                <>
+                  <span className="text-slate-600">Movimentação</span>
+                  <span className="mx-2 text-slate-300">/</span>
+                  <span className="text-primary font-semibold">
+                    {isInscricaoMovimentacaoActive
+                      ? 'Inscrição para Processo de Movimentação'
+                      : isManifestacaoInteresseActive
+                        ? 'Manifestação de Interesse na Movimentação'
+                        : 'Editais de Movimentação'}
                   </span>
                 </>
               )}
@@ -2034,28 +2247,16 @@ export default function Layout() {
                   </span>
                 </>
               )}{' '}
-              {isProcessamentoActive && (
+              {isOcupacaoGrupoActive && (
                 <>
-                  <span className="text-slate-600">Processamento</span>
+                  <span className="text-slate-600">Ocupação de Funções</span>
                   <span className="mx-2 text-slate-300">/</span>
                   <span className="text-primary font-semibold">
-                    {isInscricaoMovimentacaoActive
-                      ? 'Inscrição para Processo de Movimentação'
-                      : isMigracaoVagasActive
-                        ? 'Migração de Vagas'
-                        : isManifestacaoInteresseActive
-                          ? 'Manifestação de Interesse na Movimentação'
-                          : isEditalOcupacaoActive
-                            ? 'Editais de Ocupação de Funções'
-                            : isInscricaoOcupacaoActive
-                              ? 'Inscrição e Manifestação de Interesse na Ocupação de Funções'
-                              : isGestaoInscritosActive
-                                ? 'Gestão de Inscritos por Edital'
-                                : isImportacaoProfissionaisActive
-                                  ? 'Importação de Profissionais'
-                                  : isImportacaoVagasActive
-                                    ? 'Importação de Vagas'
-                                    : ''}
+                    {isEditalOcupacaoActive
+                      ? 'Editais de Ocupação de Funções'
+                      : isInscricaoOcupacaoActive
+                        ? 'Inscrição e Manifestação de Interesse na Ocupação de Funções'
+                        : 'Gestão de Inscritos por Edital'}
                   </span>
                 </>
               )}
