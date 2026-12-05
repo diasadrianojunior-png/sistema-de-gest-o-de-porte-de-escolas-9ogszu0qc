@@ -1245,30 +1245,41 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     categoria: 'Processamento',
     path: '/processamento/importacao-vagas',
     resumo:
-      'Importação do arquivo XLSX de Vagas da Câmbé: leitura da planilha (MATRICULA, NOME, GENERO, CARGO, FUNCAO, ESCOLA, VINCULO, CARGA HORARIA), classificação automática de cargo e função pelo catálogo do sistema, dedução de gênero pelo titular, PRÉ-VISUALIZAÇÃO OBRIGATÓRIA com contagens, lista de exceções destacada e gravação server-side via RPC com lote REVERSÍVEL.',
+      'Importação do arquivo XLSX de Vagas da Câmbé: leitura da planilha (CODIGO, ANO_LETIVO, UNIDADE_ESCOLAR, CARGO, FUNCAO, PERIODO, MODALIDADE, STATUS, TITULAR, OCUPANTE, TURMA), classificação automática de cargo e função pelo catálogo, resolução de titular e ocupante por nome, status da vaga decorrente SOMENTE do ocupante resolvido, PRÉ-VISUALIZAÇÃO OBRIGATÓRIA com contagens, exceções destacadas e gravação server-side via RPC com lote REVERSÍVEL.',
     secoes: [
       {
-        titulo: 'Objetivo',
+        titulo: 'Objetivo e colunas aceitas',
         itens: [
-          'Importar em lote os vínculos profissional ↔ vaga do ano letivo a partir do arquivo oficial XLSX da Câmbé, sem digitação manual.',
-          'A classificação segue regras fixas: cargo casa com o catálogo de cargos (com dedução de gênero pelo titular quando o cargo não tem sufixo); função casa com o catálogo de funções, é deixada vazia quando o valor é apenas TURMA/ANO (a turma vai para o campo próprio) ou gera EXCEÇÃO quando não tem correspondência.',
+          'Importar em lote as vagas do ano letivo a partir do arquivo oficial XLSX da Câmbé, sem digitação manual.',
+          'Colunas aceitas: CODIGO (vira o código de origem da vaga), ANO_LETIVO (sugere o ano na tela; o ano selecionado pelo usuário prevalece), UNIDADE_ESCOLAR, CARGO, FUNCAO, PERIODO, MODALIDADE, STATUS, TITULAR, OCUPANTE e TURMA. Matrícula e Nome (planilhas antigas) continuam aceitos como colunas opcionais.',
+          'Classificação: cargo casa com o catálogo de cargos (dedução de gênero pelo titular quando o cargo não tem sufixo); função casa com o catálogo, é deixada vazia quando o valor é apenas TURMA/ANO (a turma vai para o campo próprio) ou gera EXCEÇÃO quando não tem correspondência. PERIODO e MODALIDADE são normalizados ("Fixo" → "Fixo"; "Manhã" → "Manhã").',
           'Valores especiais: "Apoio" é cargo e não função (exceção); "6" e "maria" são exceções de cargo e função; "Psicóloga" e "Fonoaudióloga" são exceções de função (o cargo existe, a função não); "Cargo Comissionado" deixa o cargo vazio e decide pela FUNCAO; sufixos "- Readaptada/- Readaptado" apontam para a função PROF. READAPTADO.',
+        ],
+      },
+      {
+        titulo: 'Titular × Ocupante e status da vaga',
+        itens: [
+          'TITULAR e OCUPANTE são nomes de profissionais resolvidos contra o cadastro (comparação tolerante a acentos, caixa e espaços).',
+          'O OCUPANTE é quem gera o vínculo em profissional_vagas: quando resolvido, a vaga grava OCUPADA com o vínculo (cargo da vaga); quando vazio, ambíguo (mais de um profissional com o mesmo nome) ou inexistente, a vaga permanece ABERTA, sem vínculo.',
+          'O TITULAR é apenas REFERÊNCIA: grava titular/titular_nome na vaga e NÃO gera vínculo em profissional_vagas.',
+          'O STATUS da planilha é apenas INFORMATIVO (exibido na prévia): o status da vaga decorre EXCLUSIVAMENTE do ocupante resolvido — uma linha com STATUS "Preenchida" e ocupante vazio ou não resolvido grava a vaga ABERTA e vai para as exceções do lote.',
+          'Reimportação: a vaga é localizada por CODIGO + ano letivo e atualizada; com ocupante vazio, a vaga volta a ABERTA e o vínculo anterior é removido. A substituição de vínculo é registrada na Auditoria.',
         ],
       },
       {
         titulo: 'Como usar',
         itens: [
-          'Selecione o arquivo XLSX exportado da Câmbé.',
-          'O sistema lê a planilha e apresenta a PRÉ-VISUALIZAÇÃO OBRIGATÓRIA: total de linhas, com função atribuída, sem função (só turma) e em exceção, com a função resolvida exibida por linha.',
-          'Revise as contagens e o bloco de exceções ANTES de gravar — nada é gravado no banco enquanto a pré-visualização não for confirmada.',
-          'Clique em "Confirmar Importação" para gravar: a gravação é feita NO SERVIDOR (RPC da migração importacao_vagas), vínculo por e-mail do profissional, com lote identificado e auditado.',
-          'Após gravar, use "Reverter Importação" para desfazer o último lote gravado.',
+          'Selecione o arquivo XLSX exportado da Câmbé — o ano letivo sugerido vem da coluna ANO_LETIVO da planilha.',
+          'O sistema lê a planilha e apresenta a PRÉ-VISUALIZAÇÃO OBRIGATÓRIA: total de linhas, com função, sem função (só turma), com ocupante resolvido e em exceção; por linha exibe Código, Escola, Cargo e Função (original → resolvido), Turma, Período, Titular e Ocupante (nome da planilha e nome resolvido) e Status da planilha → status resultante da vaga.',
+          'Revise as contagens e o bloco de exceções ANTES de gravar — nada é gravado no banco enquanto a pré-visualização não for confirmada. O resumo de exceções distingue campo: Cargo, Função, Escola, Titular e Ocupante.',
+          'Clique em "Confirmar Importação" para gravar: a gravação é feita NO SERVIDOR (RPC importar_vagas_lote), com lote identificado e auditado.',
+          'Após gravar, use "Reverter Importação" para desfazer o lote: as vagas criadas são removidas, junto com os vínculos de ocupante.',
         ],
       },
       {
         titulo: 'Exceções e auditoria',
         itens: [
-          'As exceções ficam em bloco próprio na tela, com linha, valor problemático e motivo, e são gravadas em tabela própria do lote.',
+          'As exceções ficam em bloco próprio na tela, com linha, valor problemático e motivo por campo (Cargo, Função, Escola, Titular e Ocupante), e são gravadas em tabela própria do lote.',
           'A gravação e a reversão do lote são registradas na Auditoria (entidade "Importação de Vagas"), com contagens e quem/quando.',
           'Acesso controlado pela matriz de permissões (Pode Ver / Pode Editar), no grupo Processamento do Menu Principal.',
         ],

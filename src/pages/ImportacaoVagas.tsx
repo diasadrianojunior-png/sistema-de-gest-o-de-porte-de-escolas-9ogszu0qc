@@ -40,6 +40,7 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
 import { registrarAuditoria } from '@/services/auditoria'
+import { rotuloPeriodoVaga } from '@/services/vagas'
 import { PaginacaoTabela, ITENS_POR_PAGINA_PADRAO } from '@/components/PaginacaoTabela'
 import {
   PreviaImportacaoVagas,
@@ -97,6 +98,20 @@ const ImportacaoVagas = () => {
     [previa],
   )
 
+  /** Matrícula/Nome só aparecem quando a planilha os traz (planilhas antigas). */
+  const temMatricula = useMemo(
+    () => previa?.linhas.some((l) => l.matricula.trim() || l.nome.trim()) ?? false,
+    [previa],
+  )
+
+  /** Resumo de exceções por campo (cargo, função, escola, titular/ocupante não resolvido). */
+  const excecoesPorCampo = useMemo(() => {
+    const contagem = new Map<string, number>()
+    for (const l of linhasComExcecao)
+      for (const ex of l.excecoes) contagem.set(ex.campo, (contagem.get(ex.campo) ?? 0) + 1)
+    return [...contagem.entries()].sort((a, b) => b[1] - a[1])
+  }, [linhasComExcecao])
+
   const linhasPaginadas = useMemo(() => {
     if (!previa) return []
     const inicio = (pagina - 1) * ITENS_POR_PAGINA_PADRAO
@@ -125,9 +140,11 @@ const ImportacaoVagas = () => {
       const p = await previaImportacaoVagas(arquivo)
       setPrevia(p)
       setPagina(1)
+      // ANO_LETIVO da coluna é a sugestão padrão; o usuário pode trocar depois.
+      if (p.anoLetivoSugerido) setAnoLetivo(String(p.anoLetivoSugerido))
       toast({
         title: 'Pré-visualização gerada',
-        description: `${p.totalLinhas} linha(s) — ${p.comFuncao} com função, ${p.semFuncaoSoTurma} só turma, ${p.excecoes} em exceção.`,
+        description: `${p.totalLinhas} linha(s) — ${p.comFuncao} com função, ${p.semFuncaoSoTurma} só turma, ${p.comOcupante} com ocupante resolvido, ${p.excecoes} em exceção.`,
       })
     } catch (e) {
       toast({
@@ -286,6 +303,10 @@ const ImportacaoVagas = () => {
                 <p className="text-xs text-muted-foreground">Sem função (só turma)</p>
                 <p className="text-2xl font-bold">{previa.semFuncaoSoTurma}</p>
               </div>
+              <div className="rounded-md border p-3">
+                <p className="text-xs text-muted-foreground">Com ocupante resolvido</p>
+                <p className="text-2xl font-bold">{previa.comOcupante}</p>
+              </div>
               <div className="rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-950">
                 <p className="text-xs text-muted-foreground">Em exceção</p>
                 <p className="text-2xl font-bold text-amber-700 dark:text-amber-400">
@@ -307,13 +328,18 @@ const ImportacaoVagas = () => {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-16">Linha</TableHead>
-                      <TableHead>Matrícula</TableHead>
-                      <TableHead>Nome</TableHead>
+                      {temMatricula && <TableHead>Matrícula</TableHead>}
+                      {temMatricula && <TableHead>Nome</TableHead>}
+                      <TableHead>Código</TableHead>
                       <TableHead>Escola</TableHead>
                       <TableHead>Cargo (original → resolvido)</TableHead>
                       <TableHead>Função (original → resolvida)</TableHead>
                       <TableHead>Turma</TableHead>
-                      <TableHead className="w-24">Status</TableHead>
+                      <TableHead>Período</TableHead>
+                      <TableHead>Titular</TableHead>
+                      <TableHead>Ocupante</TableHead>
+                      <TableHead>Status (planilha → vaga)</TableHead>
+                      <TableHead className="w-24">Situação</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -325,8 +351,13 @@ const ImportacaoVagas = () => {
                         }
                       >
                         <TableCell>{l.linha}</TableCell>
-                        <TableCell>{l.matricula}</TableCell>
-                        <TableCell className="max-w-48 truncate">{l.nome}</TableCell>
+                        {temMatricula && <TableCell>{l.matricula}</TableCell>}
+                        {temMatricula && (
+                          <TableCell className="max-w-48 truncate">{l.nome}</TableCell>
+                        )}
+                        <TableCell className="max-w-28 font-mono text-xs">
+                          {l.codigo || '—'}
+                        </TableCell>
                         <TableCell className="max-w-40 truncate">{l.escola}</TableCell>
                         <TableCell>
                           <div className="text-sm">{l.cargoOriginal || '—'}</div>
@@ -345,6 +376,34 @@ const ImportacaoVagas = () => {
                           )}
                         </TableCell>
                         <TableCell>{l.turma || '—'}</TableCell>
+                        <TableCell>{rotuloPeriodoVaga(l.periodo)}</TableCell>
+                        <TableCell className="max-w-44">
+                          <div className="truncate text-sm">{l.titularNome || '—'}</div>
+                          {l.titularResolvido && l.titularResolvido !== l.titularNome && (
+                            <div className="truncate text-xs text-muted-foreground">
+                              → {l.titularResolvido}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="max-w-44">
+                          <div className="truncate text-sm">{l.ocupanteNome || '—'}</div>
+                          {l.ocupanteResolvido && l.ocupanteResolvido !== l.ocupanteNome && (
+                            <div className="truncate text-xs text-muted-foreground">
+                              → {l.ocupanteResolvido}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="whitespace-nowrap text-xs">
+                            {l.statusPlanilha || '—'}{' '}
+                            <span className="text-muted-foreground">→</span>{' '}
+                            <Badge
+                              variant={l.statusResultante === 'OCUPADA' ? 'default' : 'secondary'}
+                            >
+                              {l.statusResultante === 'OCUPADA' ? 'Ocupada' : 'Aberta'}
+                            </Badge>
+                          </div>
+                        </TableCell>
                         <TableCell>
                           {l.excecoes.length > 0 ? (
                             <Badge variant="destructive">Exceção</Badge>
@@ -359,7 +418,7 @@ const ImportacaoVagas = () => {
                     {linhasPaginadas.length === 0 && (
                       <TableRow>
                         <TableCell
-                          colSpan={8}
+                          colSpan={temMatricula ? 12 : 10}
                           className="text-center text-sm text-muted-foreground"
                         >
                           Nenhuma linha carregada.
@@ -384,6 +443,9 @@ const ImportacaoVagas = () => {
                 <CardTitle className="flex items-center gap-2 text-base text-amber-700 dark:text-amber-400">
                   <AlertTriangle className="h-5 w-5" /> Exceções ({linhasComExcecao.length})
                 </CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  {excecoesPorCampo.map(([campo, qtd]) => `${campo}: ${qtd}`).join(' · ')}
+                </p>
               </CardHeader>
               <CardContent className="space-y-2">
                 {linhasComExcecao.map((l) => (
@@ -392,8 +454,9 @@ const ImportacaoVagas = () => {
                     className="rounded-md border border-amber-200 bg-amber-50/60 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40"
                   >
                     <p className="font-medium">
-                      Linha {l.linha} — {l.nome || '(sem nome)'}
+                      Linha {l.linha} — {l.ocupanteNome || l.titularNome || l.nome || '(sem nome)'}
                       {l.escola ? ` · ${l.escola}` : ''}
+                      {l.codigo ? ` · ${l.codigo}` : ''}
                     </p>
                     {l.excecoes.map((ex, i) => (
                       <p key={i} className="text-muted-foreground">

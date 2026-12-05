@@ -1,10 +1,15 @@
 /**
  * Importação de Vagas 2026 — parser/classificação do XLSX da Câmbé e fluxo de
- * gravação/reversão server-side (RPCs importar_vagas_lote / reverter_importacao_vagas
- * da migração 20261203120000_importacao_vagas.sql).
+ * gravação/reversão server-side (RPCs importar_vagas_lote / reverter_importacao_vagas).
  *
- * XLSX esperado (colunas): MATRICULA, NOME, GENERO, CARGO, FUNCAO, ESCOLA,
- * VINCULO, CARGA HORARIA. A pré-visualização é OBRIGATÓRIA antes de gravar.
+ * XLSX esperado (colunas): CODIGO, ANO_LETIVO, UNIDADE_ESCOLAR, CARGO, FUNCAO,
+ * PERIODO, MODALIDADE, STATUS, TITULAR, OCUPANTE, TURMA. Matrícula/Nome/Gênero
+ * seguem aceitos (opcional) para planilhas antigas. A pré-visualização é
+ * OBRIGATÓRIA antes de gravar.
+ * Regra central: o status gravado da vaga decorre EXCLUSIVAMENTE do OCUPANTE
+ * resolvido (resolvido → OCUPADA + vínculo em profissional_vagas; vazio/ambíguo/
+ * inexistente → ABERTA). O STATUS da planilha é apenas informativo e NUNCA gera
+ * exceção. TITULAR é só referência (profissional_titular_id) — NÃO gera vínculo.
  */
 import { supabase } from '@/lib/supabase/client'
 import { getCargos, getFuncoes } from '@/services/apoio'
@@ -14,27 +19,34 @@ import { normalizarTexto } from '@/components/LocalizacaoUnidadeSection'
 import type { Cargo, Funcao, UnidadeEscolar } from '@/types/gestao-escolar'
 
 export const COLUNAS_ESPERADAS_VAGAS = [
-  'MATRICULA',
-  'NOME',
-  'GENERO',
+  'CODIGO',
+  'ANO_LETIVO',
+  'UNIDADE_ESCOLAR',
   'CARGO',
   'FUNCAO',
-  'ESCOLA',
-  'VINCULO',
-  'CARGA HORARIA',
+  'PERIODO',
+  'MODALIDADE',
+  'STATUS',
+  'TITULAR',
+  'OCUPANTE',
+  'TURMA',
 ] as const
 
 export type ExcecaoImportacaoVaga = {
-  campo: 'CARGO' | 'FUNCAO' | 'ESCOLA' | 'GENERO' | 'GERAL'
+  campo: 'CARGO' | 'FUNCAO' | 'ESCOLA' | 'GENERO' | 'TITULAR' | 'OCUPANTE' | 'GERAL'
   original: string
   motivo: string
 }
 
 export type LinhaPreviaVagas = {
   linha: number
+  /** Opcional: só existe em planilhas antigas (MATRICULA/NOME). */
   matricula: string
   nome: string
   genero: string
+  /** CODIGO da planilha — vira codigo_origem (idempotência da reimportação). */
+  codigo: string
+  anoLetivoPlanilha: string
   cargoOriginal: string
   funcaoOriginal: string
   escola: string
@@ -45,7 +57,22 @@ export type LinhaPreviaVagas = {
   funcaoResolvida: string
   funcaoId: string | null
   turma: string
+  /** Período normalizado (MANHA/TARDE/INTEGRAL/NOITE; '' = Geral/NULL). */
   periodo: string
+  periodoPlanilha: string
+  /** Modalidade normalizada (FIXO/ITINERANTE). */
+  modalidade: string
+  modalidadePlanilha: string
+  /** STATUS da planilha — apenas informativo, nunca define o status da vaga. */
+  statusPlanilha: string
+  /** Status resultante da vaga: decorre SÓ do ocupante resolvido. */
+  statusResultante: 'OCUPADA' | 'ABERTA'
+  titularNome: string
+  titularResolvido: string
+  titularId: string | null
+  ocupanteNome: string
+  ocupanteResolvido: string
+  ocupanteId: string | null
   excecoes: ExcecaoImportacaoVaga[]
 }
 
@@ -55,6 +82,9 @@ export type PreviaImportacaoVagas = {
   totalLinhas: number
   comFuncao: number
   semFuncaoSoTurma: number
+  comOcupante: number
+  /** ANO_LETIVO único da planilha (sugestão para a tela; o usuário prevalece). */
+  anoLetivoSugerido: number | null
   excecoes: number
   porFuncao: { funcao: string; quantidade: number }[]
 }
@@ -143,6 +173,80 @@ const normalizarAnoTurma = (valor: string): string => {
 
 const rotuloCargo = (cargo: { codigo: string; nome: string }): string =>
   `${cargo.codigo} — ${cargo.nome}`
+
+/* ------------------------------------------------------------------ */
+/* PERÍODO, MODALIDADE, STATUS (informativo) e resolução de nomes      */
+/* ------------------------------------------------------------------ */
+
+const MAPA_PERIODO: Record<string, string> = {
+  MANHA: 'MANHA',
+  MATUTINO: 'MANHA',
+  TARDE: 'TARDE',
+  VESPERTINO: 'TARDE',
+  INTEGRAL: 'INTEGRAL',
+  NOITE: 'NOITE',
+  NOTURNO: 'NOITE',
+}
+
+/** PERIODO da planilha → valor do catálogo (MANHA/TARDE/INTEGRAL/NOITE); '' = Geral (NULL). */
+const normalizarPeriodo = (valor: string): string => MAPA_PERIODO[normalizarChave(valor)] ?? ''
+
+/** MODALIDADE da planilha: "Fixo"→FIXO (padrão), "Itinerante"→ITINERANTE. */
+const normalizarModalidade = (valor: string): string => {
+  const chave = normalizarChave(valor)
+  return chave.startsWith('ITIN') ? 'ITINERANTE' : 'FIXO'
+}
+
+/** STATUS da planilha normalizado só para exibição — NUNCA define o status da vaga. */
+const normalizarStatusPlanilha = (valor: string): string => {
+  const chave = normalizarChave(valor)
+  if (!chave) return ''
+  if (chave.startsWith('PREENCH') || chave.startsWith('OCUP')) return 'Preenchida'
+  if (chave.startsWith('ABERT') || chave.startsWith('VAG')) return 'Aberta'
+  return chave
+}
+
+export type ProfissionalResolvido = { id: string; nome: string }
+
+/** Mapa nome normalizado → profissionais ativos (para resolver TITULAR/OCUPANTE). */
+const construirIndiceProfissionais = (profs: ProfissionalResolvido[]) => {
+  const mapa = new Map<string, ProfissionalResolvido[]>()
+  for (const p of profs) {
+    const chave = normalizarChave(p.nome)
+    if (!chave) continue
+    const lista = mapa.get(chave)
+    if (lista) lista.push(p)
+    else mapa.set(chave, [p])
+  }
+  return mapa
+}
+
+/**
+ * Resolve um nome de TITULAR/OCUPANTE contra os profissionais ativos.
+ * Comparação tolerante a case/acento/espaços (normalizarChave).
+ * - 1 correspondência → resolvido;
+ * - mais de uma → ambíguo (exceção — o usuário decide por linha);
+ * - nenhuma → inexistente (exceção). Sem resolução a vaga permanece ABERTA.
+ */
+const resolverProfissionalPorNome = (
+  nome: string,
+  indice: Map<string, ProfissionalResolvido[]>,
+): { profissional: ProfissionalResolvido | null; motivo: string } => {
+  const chave = normalizarChave(nome)
+  if (!chave) return { profissional: null, motivo: '' }
+  const lista = indice.get(chave) ?? []
+  if (lista.length === 1) return { profissional: lista[0], motivo: '' }
+  if (lista.length > 1) {
+    return {
+      profissional: null,
+      motivo: `Nome ambíguo: ${lista.length} profissionais ativos com este nome — decidir manualmente`,
+    }
+  }
+  return {
+    profissional: null,
+    motivo: 'Profissional não encontrado entre os profissionais ativos do cadastro',
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Classificação de CARGO                                              */
@@ -529,12 +633,20 @@ const pegaColuna = (row: Record<string, unknown>, nomes: string[]): string => {
 
 const COLUNA_CARGO = ['CARGO', 'CARGO EFETIVO', 'DESCRIÇÃO DO CARGO']
 const COLUNA_FUNCAO = ['FUNCAO', 'FUNÇÃO', 'FUNCAO EXERCIDA', 'DESCRIÇÃO DA FUNÇÃO']
-const COLUNA_ESCOLA = ['ESCOLA', 'UNIDADE ESCOLAR', 'UNIDADE']
+const COLUNA_ESCOLA = ['ESCOLA', 'UNIDADE_ESCOLAR', 'UNIDADE ESCOLAR', 'UNIDADE']
 const COLUNA_NOME = ['NOME', 'NOME DO PROFISSIONAL', 'SERVIDOR']
 const COLUNA_GENERO = ['GENERO', 'GÊNERO', 'SEXO']
 const COLUNA_VINCULO = ['VINCULO', 'VÍNCULO', 'TIPO DE VINCULO']
 const COLUNA_CARGA = ['CARGA HORARIA', 'CARGA HORÁRIA', 'CH']
 const COLUNA_MATRICULA = ['MATRICULA', 'MATRÍCULA']
+const COLUNA_CODIGO = ['CODIGO', 'CÓDIGO', 'CODIGO_ORIGEM']
+const COLUNA_ANO_LETIVO = ['ANO_LETIVO', 'ANO LETIVO', 'ANO']
+const COLUNA_PERIODO = ['PERIODO', 'PERÍODO']
+const COLUNA_MODALIDADE = ['MODALIDADE']
+const COLUNA_STATUS = ['STATUS', 'SITUACAO', 'SITUAÇÃO']
+const COLUNA_TITULAR = ['TITULAR', 'PROFISSIONAL TITULAR']
+const COLUNA_OCUPANTE = ['OCUPANTE', 'PROFISSIONAL OCUPANTE', 'OCUPANTE DA VAGA']
+const COLUNA_TURMA = ['TURMA']
 
 export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImportacaoVagas> => {
   const XLSX = await carregarSheetJS()
@@ -552,18 +664,38 @@ export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImport
 
   const nomesUnidades = new Set(unidades.map((u) => normalizarChave(u.nome)))
 
+  // Profissionais ativos para resolver TITULAR/OCUPANTE por nome (case/acento/espaços).
+  const { data: profsData, error: profsError } = await supabase
+    .from('profissionais')
+    .select('id, nome')
+    .eq('ativo', true)
+  if (profsError) throw new Error(profsError.message)
+  const indiceProfissionais = construirIndiceProfissionais(
+    (profsData ?? []) as ProfissionalResolvido[],
+  )
+
   const linhas: LinhaPreviaVagas[] = []
+  const anosPlanilha = new Set<number>()
   let comFuncao = 0
   let semFuncaoSoTurma = 0
+  let comOcupante = 0
   let totalExcecoes = 0
 
   rows.forEach((row, idx) => {
     const nome = pegaColuna(row, COLUNA_NOME)
     const matricula = pegaColuna(row, COLUNA_MATRICULA)
     const genero = pegaColuna(row, COLUNA_GENERO)
+    const codigo = pegaColuna(row, COLUNA_CODIGO)
+    const anoPlanilha = pegaColuna(row, COLUNA_ANO_LETIVO)
     const cargoOriginal = pegaColuna(row, COLUNA_CARGO)
     const funcaoOriginal = pegaColuna(row, COLUNA_FUNCAO)
     const escola = pegaColuna(row, COLUNA_ESCOLA)
+    const periodoPlanilha = pegaColuna(row, COLUNA_PERIODO)
+    const modalidadePlanilha = pegaColuna(row, COLUNA_MODALIDADE)
+    const statusPlanilha = pegaColuna(row, COLUNA_STATUS)
+    const titularNome = pegaColuna(row, COLUNA_TITULAR)
+    const ocupanteNome = pegaColuna(row, COLUNA_OCUPANTE)
+    const turmaDireta = pegaColuna(row, COLUNA_TURMA)
     const vinculo = pegaColuna(row, COLUNA_VINCULO)
     const cargaHoraria = pegaColuna(row, COLUNA_CARGA)
 
@@ -583,12 +715,37 @@ export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImport
       })
     }
 
+    // TITULAR/OCUPANTE: nomes → profissionais ativos. Ambíguo/inexistente vira
+    // exceção (o usuário decide); sem resolução a vaga permanece ABERTA.
+    const titular = resolverProfissionalPorNome(titularNome, indiceProfissionais)
+    if (titularNome && titular.motivo) {
+      excecoes.push({ campo: 'TITULAR', original: titularNome, motivo: titular.motivo })
+    }
+    const ocupante = resolverProfissionalPorNome(ocupanteNome, indiceProfissionais)
+    if (ocupanteNome && ocupante.motivo) {
+      excecoes.push({ campo: 'OCUPANTE', original: ocupanteNome, motivo: ocupante.motivo })
+    }
+
+    const periodo = normalizarPeriodo(periodoPlanilha)
+    const modalidade = normalizarModalidade(modalidadePlanilha)
+    // TURMA da coluna tem precedência; sem coluna, usa a extraída da FUNCAO.
+    const turma = turmaDireta || f.turma
+
+    // REGRA CENTRAL: o status decorre SÓ do ocupante resolvido. O STATUS da
+    // planilha é informativo — nenhum valor gera exceção.
+    const statusResultante: 'OCUPADA' | 'ABERTA' = ocupante.profissional ? 'OCUPADA' : 'ABERTA'
+
+    const anoNumero = Number(apenasDigitos(anoPlanilha))
+    if (anoNumero >= 2020 && anoNumero <= 2040) anosPlanilha.add(anoNumero)
+
+    if (ocupante.profissional) comOcupante += 1
+
     const linhaNum = idx + 2 // linha 1 é o cabeçalho
     const temExcecao = excecoes.length > 0
 
     if (!temExcecao) {
       if (f.funcao) comFuncao += 1
-      else if (f.turma) semFuncaoSoTurma += 1
+      else if (turma) semFuncaoSoTurma += 1
     } else {
       totalExcecoes += 1
     }
@@ -598,6 +755,8 @@ export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImport
       matricula,
       nome,
       genero,
+      codigo,
+      anoLetivoPlanilha: anoPlanilha,
       cargoOriginal,
       funcaoOriginal,
       escola,
@@ -609,8 +768,19 @@ export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImport
       cargoId: c.cargo?.id ?? null,
       funcaoResolvida: f.funcao ? `${f.funcao.codigo} — ${f.funcao.nome}` : '',
       funcaoId: f.funcao?.id ?? null,
-      turma: f.turma,
-      periodo: '',
+      turma,
+      periodo,
+      periodoPlanilha,
+      modalidade,
+      modalidadePlanilha,
+      statusPlanilha: normalizarStatusPlanilha(statusPlanilha),
+      statusResultante,
+      titularNome,
+      titularResolvido: titular.profissional?.nome ?? '',
+      titularId: titular.profissional?.id ?? null,
+      ocupanteNome,
+      ocupanteResolvido: ocupante.profissional?.nome ?? '',
+      ocupanteId: ocupante.profissional?.id ?? null,
       excecoes,
     })
   })
@@ -621,12 +791,16 @@ export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImport
     porFuncao.set(chave, (porFuncao.get(chave) ?? 0) + 1)
   }
 
+  const anoUnico = anosPlanilha.size === 1 ? [...anosPlanilha][0] : null
+
   return {
     arquivoNome: arquivo.name,
     linhas,
     totalLinhas: linhas.length,
     comFuncao,
     semFuncaoSoTurma,
+    comOcupante,
+    anoLetivoSugerido: anoUnico,
     excecoes: totalExcecoes,
     porFuncao: [...porFuncao.entries()]
       .map(([funcao, quantidade]) => ({ funcao, quantidade }))
@@ -642,19 +816,23 @@ export type UsuarioImportacao = { nome: string; email: string }
 
 const mapearLinhaParaRpc = (l: LinhaPreviaVagas, anoLetivo: number): VagaLinhaPayload => ({
   linha: String(l.linha),
-  codigo_origem: `IMPV-${apenasDigitos(l.matricula) || 'S/MAT'}-${l.linha}`,
+  // CODIGO da planilha vira codigo_origem (idempotência da reimportação);
+  // sem CODIGO, planilhas antigas caem no marcador IMPV- pela matrícula.
+  codigo_origem:
+    l.codigo || (apenasDigitos(l.matricula) ? `IMPV-${apenasDigitos(l.matricula)}-${l.linha}` : ''),
   ano_letivo: anoLetivo,
   unidade_nome: l.escola,
   cargo_id: l.cargoId,
   funcao_id: l.funcaoId,
   funcao_texto: l.funcaoResolvida,
   periodo: l.periodo,
-  modalidade: 'FIXO',
-  status: 'ABERTA',
-  titular_id: null,
-  titular_nome: '',
-  ocupante_id: null,
-  ocupante_nome: '',
+  modalidade: l.modalidade || 'FIXO',
+  // Informativo: a RPC decide o status gravado pelo ocupante resolvido.
+  status: l.statusResultante,
+  titular_id: l.titularId,
+  titular_nome: l.titularResolvido || l.titularNome,
+  ocupante_id: l.ocupanteId,
+  ocupante_nome: l.ocupanteResolvido || l.ocupanteNome,
   turma_nome: l.turma,
   observacao:
     l.vinculo || l.cargaHoraria
