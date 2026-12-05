@@ -68,6 +68,28 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 
+/** Valor interno do select para "— Não participa —" — NÃO é um valor do enum do banco. */
+const VALOR_NAO_PARTICIPA = 'NAO_PARTICIPA'
+
+/**
+ * Normalizador único: converte a escolha do select em valor de banco.
+ * 'NAO_PARTICIPA' e vazio gravam nulo (coluna nullable); só os códigos reais do enum passam.
+ */
+const normalizarProcessoOcupacaoParaBanco = (valor: string): ProcessoOcupacaoFuncao | null => {
+  // 'NAO_PARTICIPA' (sentinela do select) e vazio gravam nulo; só códigos reais do enum passam
+  if (!valor || valor === VALOR_NAO_PARTICIPA) return null
+  return OPCOES_PROCESSO_OCUPACAO.some((o) => o.codigo === valor)
+    ? (valor as ProcessoOcupacaoFuncao)
+    : null
+}
+
+/**
+ * "Participa" = valor presente nas opções reais do enum processo_ocupacao_funcao.
+ * Assim '' e 'NAO_PARTICIPA' (sentinela do select) desabilitam o card de documentos.
+ */
+const ehParticipacaoSelecionada = (valor: string): boolean =>
+  OPCOES_PROCESSO_OCUPACAO.some((o) => o.codigo === valor)
+
 export default function Funcoes() {
   const { isAdmin, canEdit } = useAuth()
   const canEditFuncoes = isAdmin || canEdit('funcoes')
@@ -154,15 +176,15 @@ export default function Funcoes() {
       .filter((id) => idsCargosAtivos.has(id))
     setSelectedCargoIds(idsVinculadosValidos)
     setSearchChecklist('')
-    // Recarrega o valor salvo: códigos desconhecidos (legado) caem na opção vazia
+    // Recarrega o valor salvo: códigos desconhecidos (legado) caem em "— Não participa —"
     const salvo = (funcao.processo_ocupacao || '') as ProcessoOcupacaoFuncao | ''
-    setProcessoOcupacao(OPCOES_PROCESSO_OCUPACAO.some((o) => o.codigo === salvo) ? salvo : '')
+    setProcessoOcupacao(ehParticipacaoSelecionada(salvo) ? salvo : '')
     // Tipos de documento vinculados: só faz sentido com participação no Processo de Ocupação
     const idsTiposDocAtivos = new Set(tiposDocumento.map((t) => t.id))
     const idsTiposDocValidos = (funcao.tipos_documento_vinculados || [])
       .map((t) => t.id)
       .filter((id) => idsTiposDocAtivos.has(id))
-    setSelectedTipoDocumentoIds(salvo ? idsTiposDocValidos : [])
+    setSelectedTipoDocumentoIds(ehParticipacaoSelecionada(salvo) ? idsTiposDocValidos : [])
     setSearchTiposDoc('')
     setOpenFuncaoDialog(true)
   }
@@ -266,7 +288,7 @@ export default function Funcoes() {
         await updateFuncao(editingFuncao.id, {
           nome: funcaoFormNome.trim(),
           cargo_ids: cargoIdsFiltrados,
-          processo_ocupacao: processoOcupacao || null,
+          processo_ocupacao: normalizarProcessoOcupacaoParaBanco(processoOcupacao),
           tipo_documento_ids: selectedTipoDocumentoIds,
         })
         toast({ title: 'Sucesso', description: 'Função atualizada com sucesso!' })
@@ -274,7 +296,7 @@ export default function Funcoes() {
         await createFuncao({
           nome: funcaoFormNome.trim(),
           cargo_ids: cargoIdsFiltrados,
-          processo_ocupacao: processoOcupacao || null,
+          processo_ocupacao: normalizarProcessoOcupacaoParaBanco(processoOcupacao),
           tipo_documento_ids: selectedTipoDocumentoIds,
         })
         toast({ title: 'Sucesso', description: 'Função cadastrada com sucesso!' })
@@ -343,7 +365,8 @@ export default function Funcoes() {
   }, [cargos, searchChecklist])
 
   // O card de documentos só habilita com participação no Processo de Ocupação
-  const participacaoSelecionada = processoOcupacao !== ''
+  // ('' e 'NAO_PARTICIPA' — sentinela do select — não são opções reais do enum)
+  const participacaoSelecionada = ehParticipacaoSelecionada(processoOcupacao)
 
   // Tipos de documento filtrados dentro do checklist do modal
   const tiposDocFiltradosChecklist = useMemo(() => {
@@ -722,15 +745,18 @@ export default function Funcoes() {
                     value={processoOcupacao}
                     onValueChange={(v) => {
                       setProcessoOcupacao(v as ProcessoOcupacaoFuncao | '')
-                      // Regra da casa: sem participação no processo, nenhum tipo de documento é guardado
-                      if (!v) setSelectedTipoDocumentoIds([])
+                      // Regra da casa: sem participação no processo (vazio ou "— Não participa —"),
+                      // nenhum tipo de documento é guardado — checkboxes limpos na hora
+                      if (!ehParticipacaoSelecionada(v as ProcessoOcupacaoFuncao | '')) {
+                        setSelectedTipoDocumentoIds([])
+                      }
                     }}
                   >
                     <SelectTrigger id="f-processo-ocupacao" className="w-full">
                       <SelectValue placeholder="— Não participa —" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="NAO_PARTICIPA">— Não participa —</SelectItem>
+                      <SelectItem value={VALOR_NAO_PARTICIPA}>— Não participa —</SelectItem>
                       {OPCOES_PROCESSO_OCUPACAO.map((opcao) => (
                         <SelectItem key={opcao.codigo} value={opcao.codigo}>
                           {opcao.rotulo}
