@@ -234,7 +234,13 @@ const ImportacaoVagas = () => {
         usuarioAtual,
       )
       if (!r.sucesso || !r.resultado) {
-        toast({ title: 'Erro na gravação', description: r.erro, variant: 'destructive' })
+        toast({
+          title: 'Não foi possível gravar o lote',
+          description:
+            r.erro ||
+            'Erro na gravação do lote. O lote não foi gravado — nada foi salvo parcialmente.',
+          variant: 'destructive',
+        })
         return
       }
       setResultado(r.resultado)
@@ -274,7 +280,12 @@ const ImportacaoVagas = () => {
     try {
       const r = await reverterImportacaoVagas(loteReverter.id, usuarioAtual)
       if (!r.sucesso) {
-        toast({ title: 'Erro na reversão', description: r.erro, variant: 'destructive' })
+        toast({
+          title: 'Não foi possível reverter o lote',
+          description:
+            r.erro || 'Erro na reversão do lote. O lote permanece como está — nada foi alterado.',
+          variant: 'destructive',
+        })
         return
       }
       await carregarLotes()

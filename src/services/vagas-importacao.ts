@@ -31,6 +31,7 @@ import {
   formatarScore,
 } from '@/utils/similaridade'
 import type { Cargo, Funcao, UnidadeEscolar } from '@/types/gestao-escolar'
+import { mensagemErroBanco } from '@/services/vagas-importacao-erros'
 import type { CandidatoSemelhanca } from '@/utils/similaridade'
 
 export const COLUNAS_ESPERADAS_VAGAS = [
@@ -1102,7 +1103,10 @@ export async function gravarImportacaoVagas(
       p_usuario_email: usuario.email,
     })
     if (error) {
-      return { sucesso: false, erro: error.message || 'Falha ao gravar a importação.' }
+      return {
+        sucesso: false,
+        erro: mensagemErroBanco(error.message, 'gravacao'),
+      }
     }
     const r = (data ?? {}) as Record<string, unknown>
     return {
@@ -1120,7 +1124,7 @@ export async function gravarImportacaoVagas(
   } catch (e) {
     return {
       sucesso: false,
-      erro: e instanceof Error ? e.message : 'Falha ao gravar a importação.',
+      erro: mensagemErroBanco(e instanceof Error ? e.message : undefined, 'gravacao'),
     }
   }
 }
@@ -1137,14 +1141,17 @@ export async function reverterImportacaoVagas(
       p_usuario_email: usuario.email,
     })
     if (error) {
-      return { sucesso: false, erro: error.message || 'Falha ao reverter a importação.' }
+      return {
+        sucesso: false,
+        erro: mensagemErroBanco(error.message, 'reversao'),
+      }
     }
     const r = (data ?? {}) as Record<string, unknown>
     return { sucesso: true, vagasRemovidas: Number(r.vagas_removidas ?? 0) }
   } catch (e) {
     return {
       sucesso: false,
-      erro: e instanceof Error ? e.message : 'Falha ao reverter a importação.',
+      erro: mensagemErroBanco(e instanceof Error ? e.message : undefined, 'reversao'),
     }
   }
 }
