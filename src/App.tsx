@@ -14,6 +14,7 @@ import AnosSeries from './pages/AnosSeries'
 import Especializacoes from './pages/Especializacoes'
 import Genero from './pages/Genero'
 import Etnia from './pages/Etnia'
+import TiposDocumento from './pages/TiposDocumento'
 import EstadoCivil from './pages/EstadoCivil'
 import ConfigRhNivelPage from './pages/ConfigRhNivel'
 import VagasPage from './pages/Vagas'
@@ -305,6 +306,14 @@ const App = () => (
                 element={
                   <RouteGuard menuKey="estado_civil">
                     <EstadoCivil />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/cadastros-apoio/tipos-documento"
+                element={
+                  <RouteGuard menuKey="tipos_documento">
+                    <TiposDocumento />
                   </RouteGuard>
                 }
               />

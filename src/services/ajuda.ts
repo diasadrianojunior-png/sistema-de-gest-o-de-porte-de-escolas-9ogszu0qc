@@ -380,6 +380,45 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     ],
   },
   {
+    menuKey: 'tipos_documento',
+    titulo: 'Tipos de Documento',
+    categoria: 'Cadastros de Apoio',
+    path: '/cadastros-apoio/tipos-documento',
+    resumo:
+      'Cadastro dos tipos de documento do sistema, com identificação automática no padrão TDO-XXXX.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Manter o catálogo de tipos de documento (Cadastros de Apoio) que poderá ser usado como dependência dinâmica por futuros módulos do sistema.',
+        ],
+      },
+      {
+        titulo: 'Atributos',
+        itens: [
+          'Identificação: gerada automaticamente pelo sistema na gravação, sequencial no padrão TDO-0001, TDO-0002... — campo somente leitura no formulário (não é digitado).',
+          'Nome do Tipo de Documento: texto OBRIGATÓRIO — não pode ficar vazio ou só com espaços; validado no formulário e na gravação (o banco também recusa).',
+          'Nome único: não são permitidos dois tipos de documento com o mesmo nome (ignora caixa).',
+          'Emprego do Tipo de Documento: OBRIGATÓRIO, selecionado entre "Sim" e "Não" — define se o tipo de documento é empregado/usado pelo sistema.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'Por ora nenhum outro cadastro consome o catálogo — futuros módulos poderão usá-lo como dependência dinâmica (o serviço já está preparado para verificação de vínculos).',
+          'A exclusão pede confirmação ao operador e é bloqueada se houver vínculos.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Pode Ver / Pode Editar pela matriz de permissões.',
+          'Inclusões, alterações e exclusões são registradas na Auditoria com a identificação TDO-XXXX.',
+        ],
+      },
+    ],
+  },
+  {
     menuKey: 'unidades_escolares',
     titulo: 'Unidades Escolares',
     categoria: 'Cadastros Mestres',

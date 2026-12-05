@@ -121,6 +121,15 @@ export interface Genero {
   updated_at?: string
 }
 
+export interface TipoDocumento {
+  id: string
+  codigo: string | null
+  nome: string
+  emprego: boolean
+  created_at?: string
+  updated_at?: string
+}
+
 export interface Etnia {
   id: string
   codigo?: string // ETN-0001
@@ -133,6 +142,15 @@ export interface EstadoCivil {
   id: string
   codigo?: string // ESC-0001
   nome: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface TipoDocumento {
+  id: string
+  codigo?: string // TDO-0001 (gerado automaticamente pela trigger)
+  nome: string
+  emprego: boolean // true = "Sim" (o tipo é empregado/usado), false = "Não"
   created_at?: string
   updated_at?: string
 }
@@ -418,6 +436,7 @@ export type SistemaMenuKey =
   | 'genero'
   | 'etnia'
   | 'estado_civil'
+  | 'tipos_documento'
   | 'configuracao_rh'
   | 'vagas'
   | 'gera_lista_vagas_abertas'
@@ -437,6 +456,7 @@ export type SistemaMenuKey =
   | 'editais_ocupacao_funcoes'
   | 'inscricao_ocupacao_funcoes'
   | 'gestao_inscritos_edital'
+  | 'tipos_documento'
   | 'central_ajuda'
 
 export interface NivelPorte {

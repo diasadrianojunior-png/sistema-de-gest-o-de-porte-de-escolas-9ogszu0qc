@@ -88,6 +88,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Cadastros de Apoio',
   },
   {
+    key: 'tipos_documento',
+    label: 'Tipos de Documento',
+    path: '/cadastros-apoio/tipos-documento',
+    suporta_edicao: true,
+    ordem: 5,
+    categoria: 'Cadastros de Apoio',
+  },
+  {
     key: 'unidades_escolares',
     label: 'Unidades escolares',
     path: '/cadastros-mestres',
@@ -345,6 +353,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     {
       menu_key: 'estado_civil',
       menu_label: 'Estado Civil',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 5,
+    },
+    {
+      menu_key: 'tipos_documento',
+      menu_label: 'Tipos de Documento',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,

@@ -141,6 +141,7 @@ export default function Layout() {
   const isGeneroActive = location.pathname === '/cadastros-apoio/genero'
   const isEtniaActive = location.pathname === '/cadastros-apoio/etnia'
   const isEstadoCivilActive = location.pathname === '/cadastros-apoio/estado-civil'
+  const isTiposDocumentoActive = location.pathname === '/cadastros-apoio/tipos-documento'
   const isApoioActive =
     location.pathname.startsWith('/cadastros-apoio') && !isConfigRhActive && !isVagasActive
 
@@ -201,6 +202,7 @@ export default function Layout() {
   const canViewGenero = canView('genero')
   const canViewEtnia = canView('etnia')
   const canViewEstadoCivil = canView('estado_civil')
+  const canViewTiposDocumento = canView('tipos_documento')
   const canViewConfigRh = canView('configuracao_rh')
   const canViewVagas = canView('vagas')
   const canViewGeraListaVagasAbertas = canView('gera_lista_vagas_abertas')
@@ -243,7 +245,8 @@ export default function Layout() {
     canViewEspecializacoes ||
     canViewGenero ||
     canViewEtnia ||
-    canViewEstadoCivil
+    canViewEstadoCivil ||
+    canViewTiposDocumento
   const showAdministracao =
     canViewUsuarios ||
     canViewContasEmail ||
@@ -573,6 +576,23 @@ export default function Layout() {
                               <span>Estado Civil</span>
                             </NavLink>
                           )}
+
+                          {canViewTiposDocumento && (
+                            <NavLink
+                              to="/cadastros-apoio/tipos-documento"
+                              onClick={() => setApoioPopoverOpen(false)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                isTiposDocumentoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <FileText
+                                className={`w-4 h-4 shrink-0 ${isTiposDocumentoActive ? 'text-white' : 'text-slate-500'}`}
+                              />
+                              <span>Tipos de Documento</span>
+                            </NavLink>
+                          )}
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -746,6 +766,24 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isEstadoCivilActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Estado Civil</span>
+                            </NavLink>
+                          )}
+
+                          {canViewTiposDocumento && (
+                            <NavLink
+                              to="/cadastros-apoio/tipos-documento"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Tipos de Documento"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isTiposDocumentoActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <FileText
+                                className={`w-3.5 h-3.5 shrink-0 ${isTiposDocumentoActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Tipos de Documento</span>
                             </NavLink>
                           )}
                         </div>
@@ -2186,7 +2224,9 @@ export default function Layout() {
                                 ? 'Etnia'
                                 : isEstadoCivilActive
                                   ? 'Estado Civil'
-                                  : 'Cargos'}
+                                  : isTiposDocumentoActive
+                                    ? 'Tipos de Documento'
+                                    : 'Cargos'}
                   </span>{' '}
                 </>
               )}

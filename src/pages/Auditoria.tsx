@@ -340,6 +340,7 @@ export default function Auditoria() {
                   <SelectItem value="Gênero">Gênero</SelectItem>
                   <SelectItem value="Etnia">Etnia</SelectItem>
                   <SelectItem value="Estado Civil">Estado Civil</SelectItem>
+                  <SelectItem value="Tipos de Documento">Tipos de Documento</SelectItem>
                   <SelectItem value="Configuração RH">Configuração de Vagas por Nível</SelectItem>
                   <SelectItem value="Vagas">Cadastro de Vagas</SelectItem>
                   <SelectItem value="Configurações de RH (CRH)">
