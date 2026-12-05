@@ -88,6 +88,14 @@ export interface Genero {
   updated_at?: string
 }
 
+export interface Etnia {
+  id: string
+  codigo?: string // ETN-0001
+  nome: string
+  created_at?: string
+  updated_at?: string
+}
+
 export interface Turma {
   id: string
   codigo?: string
@@ -366,6 +374,7 @@ export type SistemaMenuKey =
   | 'anos_series'
   | 'especializacoes'
   | 'genero'
+  | 'etnia'
   | 'configuracao_rh'
   | 'vagas'
   | 'gera_lista_vagas_abertas'

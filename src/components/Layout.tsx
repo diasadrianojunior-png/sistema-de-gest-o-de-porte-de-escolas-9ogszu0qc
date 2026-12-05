@@ -134,6 +134,7 @@ export default function Layout() {
   const isAnosSeriesActive = location.pathname === '/cadastros-apoio/anos-series'
   const isEspecializacoesActive = location.pathname === '/cadastros-apoio/especializacoes'
   const isGeneroActive = location.pathname === '/cadastros-apoio/genero'
+  const isEtniaActive = location.pathname === '/cadastros-apoio/etnia'
   const isApoioActive =
     location.pathname.startsWith('/cadastros-apoio') && !isConfigRhActive && !isVagasActive
 
@@ -173,6 +174,7 @@ export default function Layout() {
   const canViewAnosSeries = canView('anos_series')
   const canViewEspecializacoes = canView('especializacoes')
   const canViewGenero = canView('genero')
+  const canViewEtnia = canView('etnia')
   const canViewConfigRh = canView('configuracao_rh')
   const canViewVagas = canView('vagas')
   const canViewGeraListaVagasAbertas = canView('gera_lista_vagas_abertas')
@@ -213,7 +215,8 @@ export default function Layout() {
     canViewEtapas ||
     canViewAnosSeries ||
     canViewEspecializacoes ||
-    canViewGenero
+    canViewGenero ||
+    canViewEtnia
   const showAdministracao =
     canViewUsuarios ||
     canViewContasEmail ||
@@ -650,6 +653,24 @@ export default function Layout() {
                                 className={`w-3.5 h-3.5 shrink-0 ${isGeneroActive ? 'text-white' : 'text-slate-400'}`}
                               />
                               <span className="truncate">Gênero</span>
+                            </NavLink>
+                          )}
+
+                          {canViewEtnia && (
+                            <NavLink
+                              to="/cadastros-apoio/etnia"
+                              onClick={() => isMobile && setMobileSidebarOpen(false)}
+                              title="Etnia"
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                isEtniaActive
+                                  ? 'bg-primary text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Users
+                                className={`w-3.5 h-3.5 shrink-0 ${isEtniaActive ? 'text-white' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">Etnia</span>
                             </NavLink>
                           )}
                         </div>
@@ -1915,7 +1936,9 @@ export default function Layout() {
                             ? 'Especializações'
                             : isGeneroActive
                               ? 'Gênero'
-                              : 'Cargos'}
+                              : isEtniaActive
+                                ? 'Etnia'
+                                : 'Cargos'}
                   </span>{' '}
                 </>
               )}

@@ -262,6 +262,7 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
     path: '/cadastros-apoio/genero',
     resumo:
       'Cadastro dos gêneros dos profissionais, com identificação automática no padrão GEN-XXXX.',
+    // verificação v0.0.215: entrada completa do módulo Gênero confirmada (objetivo, atributos, regras, permissões)
     secoes: [
       {
         titulo: 'Objetivo',
@@ -283,6 +284,46 @@ export const AJUDAS_MODULOS: AjudaModulo[] = [
         itens: [
           'O gênero é selecionado no Cadastro de Profissionais (vínculo por profissional).',
           'Exclusão com aviso de vínculo: gêneros em uso por profissionais não podem ser excluídos até que o vínculo seja removido — o sistema informa quantos profissionais estão vinculados.',
+          'A exclusão pede confirmação ao operador.',
+        ],
+      },
+      {
+        titulo: 'Permissões e auditoria',
+        itens: [
+          'Pode Ver / Pode Editar pela matriz de permissões.',
+          'Inclusões, alterações e exclusões são registradas na Auditoria.',
+        ],
+      },
+    ],
+  },
+  {
+    menuKey: 'etnia',
+    titulo: 'Etnia',
+    categoria: 'Cadastros de Apoio',
+    path: '/cadastros-apoio/etnia',
+    resumo:
+      'Cadastro das etnias dos profissionais, com identificação automática no padrão ETN-XXXX.',
+    secoes: [
+      {
+        titulo: 'Objetivo',
+        itens: [
+          'Manter as etnias que podem ser vinculadas aos profissionais no Cadastro de Profissionais.',
+          'Valores iniciais do sistema: Branca (ETN-0001), Preta (ETN-0002), Parda (ETN-0003), Amarela (ETN-0004) e Indígena (ETN-0005).',
+        ],
+      },
+      {
+        titulo: 'Atributos',
+        itens: [
+          'Identificação: gerada automaticamente pelo sistema na gravação, sequencial no padrão ETN-0001, ETN-0002... — campo somente leitura no formulário (não é digitado).',
+          'Nome da Etnia: texto OBRIGATÓRIO — não pode ficar vazio ou só com espaços; validado no formulário e na gravação (o banco também recusa).',
+          'Nome único: não são permitidas duas etnias com o mesmo nome.',
+        ],
+      },
+      {
+        titulo: 'Regras e dependências',
+        itens: [
+          'A etnia é selecionada no Cadastro de Profissionais (vínculo por profissional).',
+          'Exclusão bloqueada por vínculo: etnias em uso por profissionais não podem ser excluídas até que o vínculo seja removido — o sistema informa quantos profissionais estão vinculados.',
           'A exclusão pede confirmação ao operador.',
         ],
       },

@@ -338,6 +338,7 @@ export default function Auditoria() {
                   <SelectItem value="Etapas">Etapas</SelectItem>
                   <SelectItem value="Ano/Série">Ano/Série</SelectItem>
                   <SelectItem value="Gênero">Gênero</SelectItem>
+                  <SelectItem value="Etnia">Etnia</SelectItem>
                   <SelectItem value="Configuração RH">Configuração de Vagas por Nível</SelectItem>
                   <SelectItem value="Vagas">Cadastro de Vagas</SelectItem>
                   <SelectItem value="Configurações de RH (CRH)">

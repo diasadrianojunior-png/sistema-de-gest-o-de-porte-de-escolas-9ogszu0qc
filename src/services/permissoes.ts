@@ -72,6 +72,14 @@ export const MENUS_SISTEMA_PADRAO: Array<{
     categoria: 'Cadastros de Apoio',
   },
   {
+    key: 'etnia',
+    label: 'Etnia',
+    path: '/cadastros-apoio/etnia',
+    suporta_edicao: true,
+    ordem: 5,
+    categoria: 'Cadastros de Apoio',
+  },
+  {
     key: 'unidades_escolares',
     label: 'Unidades escolares',
     path: '/cadastros-mestres',
@@ -313,6 +321,14 @@ export const getPermissoesPadraoOperador = (): PermissaoItemForm[] => {
     {
       menu_key: 'genero',
       menu_label: 'Gênero',
+      pode_ver: true,
+      pode_editar: true,
+      suporta_edicao: true,
+      ordem: 5,
+    },
+    {
+      menu_key: 'etnia',
+      menu_label: 'Etnia',
       pode_ver: true,
       pode_editar: true,
       suporta_edicao: true,

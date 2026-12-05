@@ -13,6 +13,7 @@ import Etapas from './pages/Etapas'
 import AnosSeries from './pages/AnosSeries'
 import Especializacoes from './pages/Especializacoes'
 import Genero from './pages/Genero'
+import Etnia from './pages/Etnia'
 import ConfigRhNivelPage from './pages/ConfigRhNivel'
 import VagasPage from './pages/Vagas'
 import GeraListaVagasAbertas from './pages/GeraListaVagasAbertas'
@@ -287,6 +288,14 @@ const App = () => (
                 element={
                   <RouteGuard menuKey="genero">
                     <Genero />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/cadastros-apoio/etnia"
+                element={
+                  <RouteGuard menuKey="etnia">
+                    <Etnia />
                   </RouteGuard>
                 }
               />
