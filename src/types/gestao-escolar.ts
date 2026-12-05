@@ -121,15 +121,6 @@ export interface Genero {
   updated_at?: string
 }
 
-export interface TipoDocumento {
-  id: string
-  codigo: string | null
-  nome: string
-  emprego: boolean
-  created_at?: string
-  updated_at?: string
-}
-
 export interface Etnia {
   id: string
   codigo?: string // ETN-0001
@@ -456,7 +447,6 @@ export type SistemaMenuKey =
   | 'editais_ocupacao_funcoes'
   | 'inscricao_ocupacao_funcoes'
   | 'gestao_inscritos_edital'
-  | 'tipos_documento'
   | 'central_ajuda'
 
 export interface NivelPorte {
