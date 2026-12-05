@@ -16,6 +16,7 @@ type FiltroCategoria =
   | 'cpf_vazio_invalido'
   | 'status_ilegivel'
   | 'periodo_fora'
+  | 'nascimento_ilegivel'
   | 'esp_novas'
 
 const ROTULO_SITUACAO_CPF: Record<SituacaoCpfLinha, string | null> = {
@@ -84,6 +85,10 @@ export function PreviaImportacaoTabela({
     () => linhas.filter((l) => l.periodo_fixacao_original && !l.periodo_fixacao).length,
     [linhas],
   )
+  const totalNascimentoIlegivel = useMemo(
+    () => linhas.filter((l) => l.nascimentoIlegivel).length,
+    [linhas],
+  )
   const totalEspNovas = useMemo(
     () =>
       linhas.filter((l) =>
@@ -100,6 +105,7 @@ export function PreviaImportacaoTabela({
     if (filtro === 'status_ilegivel') return linhas.filter((l) => !l.status)
     if (filtro === 'periodo_fora')
       return linhas.filter((l) => l.periodo_fixacao_original && !l.periodo_fixacao)
+    if (filtro === 'nascimento_ilegivel') return linhas.filter((l) => l.nascimentoIlegivel)
     if (filtro === 'esp_novas')
       return linhas.filter((l) =>
         l.formacoes.some((f) => f.classificacao === 'EDUCACAO_SEM_ESPECIALIDADE'),
@@ -141,6 +147,9 @@ export function PreviaImportacaoTabela({
             </option>
             <option value="status_ilegivel">Só status ilegível ({totalStatusIlegivel})</option>
             <option value="periodo_fora">Só período fora do catálogo ({totalPeriodoFora})</option>
+            <option value="nascimento_ilegivel">
+              Só nascimento ilegível ({totalNascimentoIlegivel})
+            </option>
             <option value="esp_novas">Só especializações novas ({totalEspNovas})</option>
           </select>
         </div>
@@ -194,6 +203,9 @@ export function PreviaImportacaoTabela({
                 Matrículas
               </th>
               <th scope="col" className="px-3 py-2 text-left font-semibold">
+                Nascimento
+              </th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">
                 Exceção
               </th>
             </tr>
@@ -201,7 +213,7 @@ export function PreviaImportacaoTabela({
           <tbody>
             {linhasPagina.length === 0 && (
               <tr className="border-t border-slate-100">
-                <td colSpan={10} className="px-3 py-4 text-center text-slate-500">
+                <td colSpan={11} className="px-3 py-4 text-center text-slate-500">
                   Nenhuma linha nesta categoria.
                 </td>
               </tr>
@@ -333,6 +345,20 @@ export function PreviaImportacaoTabela({
                         )}
                       </div>
                     ))}
+                  </td>
+                  <td className="px-3 py-1.5 text-slate-600 whitespace-nowrap">
+                    {l.data_nascimento ? (
+                      formatarDataBr(l.data_nascimento)
+                    ) : l.nascimentoIlegivel ? (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-amber-50 text-amber-700 border-amber-200"
+                      >
+                        Ilegível
+                      </Badge>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
                   </td>
                   <td className="px-3 py-1.5">
                     {l.temExcecao ? (

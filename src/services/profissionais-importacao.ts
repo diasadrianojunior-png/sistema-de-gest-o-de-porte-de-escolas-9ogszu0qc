@@ -69,6 +69,10 @@ export interface LinhaProfissionalXlsx {
   matriculas: Array<{ matricula: string; data: string | null }>
   /** Matrícula presente sem data legível (sinalizado na prévia). */
   matriculaSemData: boolean
+  /** Data de nascimento lida da planilha ('AAAA-MM-DD') ou null quando ausente/ilegível. */
+  data_nascimento: string | null
+  /** Nascimento preenchido na planilha mas ilegível (sinalizado na prévia). */
+  nascimentoIlegivel: boolean
 }
 
 export interface FormacaoPrevia {
@@ -204,6 +208,8 @@ export interface PreviaImportacao {
   especializacoesNovas: string[]
   /** Linhas com matrícula sem data de ingresso legível. */
   matriculasSemData: number
+  /** Linhas com Data de Nascimento preenchida mas ilegível (não recusa o lote). */
+  nascimentoIlegivel: number
   titulosNormalizados: Array<{
     original: string
     titulo: string
@@ -328,6 +334,17 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
         'periodo',
       ]),
     )
+    // Data de Nascimento: lida da planilha e convertida para AAAA-MM-DD com o
+    // mesmo converterDataPlanilha das demais datas (dd/mm/aaaa, ISO e serial).
+    const nascimentoBruto = pegarValor(row, mapa, [
+      'data de nascimento',
+      'data nascimento',
+      'nascimento',
+      'dt nascimento',
+      'nasc',
+    ])
+    const nascimentoConvertido = converterDataPlanilha(nascimentoBruto)
+    const nascimentoIlegivelLinha = !nascimentoConvertido && !!nascimentoBruto.trim()
     // Matrícula(s) + Data de ingresso/admissão: coluna única "matrícula e
     // ingresso" ou pares "matrícula" + "data de admissão/ingresso".
     const matriculasLinha: Array<{ matricula: string; data: string | null }> = []
@@ -421,6 +438,11 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
         existente.periodo_fixacao = periodoLido.periodo
         existente.periodo_fixacao_original = periodoLido.original
       }
+      if (!existente.data_nascimento && nascimentoConvertido) {
+        existente.data_nascimento = nascimentoConvertido
+        existente.nascimentoIlegivel = false
+      }
+      if (nascimentoIlegivelLinha) existente.nascimentoIlegivel = true
       if (temMatriculaSemData) existente.matriculaSemData = true
     } else {
       linhasAgrupadas.set(chave, {
@@ -439,6 +461,8 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
         periodo_fixacao_original: periodoLido.original,
         matriculas: matriculasLinha,
         matriculaSemData: temMatriculaSemData,
+        data_nascimento: nascimentoConvertido,
+        nascimentoIlegivel: nascimentoIlegivelLinha,
       })
     }
   }
@@ -456,6 +480,7 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
   let statusIlegivel = 0
   let periodoForaCatalogo = 0
   let matriculasSemData = 0
+  let nascimentoIlegivel = 0
   const especializacoesNovas = new Set<string>()
 
   for (const grp of linhasAgrupadas.values()) {
@@ -514,6 +539,7 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     if (!grp.status) statusIlegivel++
     if (grp.periodo_fixacao_original && !grp.periodo_fixacao) periodoForaCatalogo++
     if (grp.matriculaSemData) matriculasSemData++
+    if (grp.nascimentoIlegivel) nascimentoIlegivel++
     // Título educacional (não exceção, não fora da educação) sem casamento
     // claro com o catálogo → a RPC criará especialização nova com esse título.
     for (const f of formacoes) {
@@ -536,6 +562,7 @@ export async function previaImportacaoProfissionais(arquivo: File): Promise<Prev
     statusIlegivel,
     periodoForaCatalogo,
     matriculasSemData,
+    nascimentoIlegivel,
     especializacoesNovas: [...especializacoesNovas].sort((a, b) => a.localeCompare(b, 'pt-BR')),
     titulosNormalizados: titulosNormalizados.slice(0, 30),
     linhas,
@@ -624,6 +651,9 @@ export async function gravarImportacaoProfissionais(
     periodo_fixacao: l.periodo_fixacao,
     // Matrícula(s) + data de ingresso: [{matricula, data 'AAAA-MM-DD' | null}]
     matriculas: l.matriculas,
+    // Data de nascimento ('AAAA-MM-DD' ou vazio) — a RPC grava no INSERT e,
+    // no caminho de atualização, só preenche quando o campo está vazio.
+    data_nascimento: l.data_nascimento ?? '',
     formacoes: l.formacoes
       .filter((f) => f.classificacao !== 'INVALIDO_EXCECAO')
       .map((f) => ({

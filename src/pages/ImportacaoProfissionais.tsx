@@ -462,6 +462,18 @@ export default function ImportacaoProfissionais() {
         </div>
       )}
 
+      {previa && previa.nascimentoIlegivel > 0 && (
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          role="status"
+        >
+          <span className="font-medium">
+            {previa.nascimentoIlegivel} linha(s) com data de nascimento ilegível — o campo ficará
+            vazio e pode ser preenchido depois no cadastro.
+          </span>
+        </div>
+      )}
+
       {previa && previa.especializacoesNovas.length > 0 && (
         <div
           className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800"
