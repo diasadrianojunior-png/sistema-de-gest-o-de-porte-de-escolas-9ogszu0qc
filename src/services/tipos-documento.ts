@@ -9,7 +9,8 @@ export interface SalvarTipoDocumentoInput {
   id?: string
   codigo?: string | null
   nome: string
-  emprego: boolean
+  /** Valor textual exato gravado no banco: 'Sim' | 'Não' | 'Ocupação de Função' | null (não informado) */
+  emprego: string | null
 }
 
 /**
@@ -23,16 +24,8 @@ export function validarNomeTipoDocumento(nome: string | undefined | null): strin
   return null
 }
 
-/**
- * Valida o Emprego do Tipo de Documento (obrigatório — o formulário só envia
- * "Sim" ou "Não", mas a gravação rejeita ausência explícita).
- */
-export function validarEmpregoTipoDocumento(emprego: boolean | undefined | null): string | null {
-  if (typeof emprego !== 'boolean') {
-    return 'Informe o Emprego do Tipo de Documento: o campo é obrigatório (Sim ou Não).'
-  }
-  return null
-}
+/** Valores válidos do Emprego do Tipo de Documento (iguais ao CHECK do banco). */
+export const VALORES_EMPREGO_TIPO_DOCUMENTO = ['Sim', 'Não', 'Ocupação de Função'] as const
 
 function normalizarNome(nome: string): string {
   return nome.trim().replace(/\s+/g, ' ')
@@ -78,11 +71,15 @@ async function validarNomeUnico(nome: string, idEdicao?: string): Promise<string
 }
 
 export async function salvarTipoDocumento(input: SalvarTipoDocumentoInput): Promise<TipoDocumento> {
-  // Validação obrigatória na gravação (além do formulário)
+  // Nome obrigatório; Emprego é OPCIONAL (nulo = não informado) e validado contra os valores do banco
   const erroNome = validarNomeTipoDocumento(input.nome)
   if (erroNome) throw new Error(erroNome)
-  const erroEmprego = validarEmpregoTipoDocumento(input.emprego)
-  if (erroEmprego) throw new Error(erroEmprego)
+  const emprego =
+    input.emprego && input.emprego.trim() !== ''
+      ? (VALORES_EMPREGO_TIPO_DOCUMENTO as readonly string[]).includes(input.emprego.trim())
+        ? input.emprego.trim()
+        : null
+      : null
 
   const nome = normalizarNome(input.nome)
 
@@ -95,7 +92,7 @@ export async function salvarTipoDocumento(input: SalvarTipoDocumentoInput): Prom
   if (input.id) {
     const { data, error } = await (supabase as any)
       .from(TABELA)
-      .update({ nome, emprego: input.emprego, updated_at: new Date().toISOString() })
+      .update({ nome, emprego, updated_at: new Date().toISOString() })
       .eq('id', input.id)
       .select('*')
       .single()
@@ -111,7 +108,7 @@ export async function salvarTipoDocumento(input: SalvarTipoDocumentoInput): Prom
         rotuloIdentificacao && rotuloIdentificacao !== 'novo tipo de documento'
           ? ` (${rotuloIdentificacao})`
           : ''
-      }.`,
+      } — Emprego: ${emprego ?? '(não informado)'}.`,
       usuario_nome: usuario?.nome,
       usuario_email: usuario?.email,
     })
@@ -120,7 +117,7 @@ export async function salvarTipoDocumento(input: SalvarTipoDocumentoInput): Prom
 
   const { data, error } = await (supabase as any)
     .from(TABELA)
-    .insert({ nome, emprego: input.emprego })
+    .insert({ nome, emprego })
     .select('*')
     .single()
 
@@ -133,7 +130,7 @@ export async function salvarTipoDocumento(input: SalvarTipoDocumentoInput): Prom
     acao: 'Inclusão',
     descricao: `Tipo de Documento "${registro.nome}" incluído com identificação ${
       registro.codigo ?? '—'
-    }.`,
+    } — Emprego: ${emprego ?? '(não informado)'}.`,
     usuario_nome: usuario?.nome,
     usuario_email: usuario?.email,
   })

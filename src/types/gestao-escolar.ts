@@ -141,7 +141,8 @@ export interface TipoDocumento {
   id: string
   codigo?: string // TDO-0001 (gerado automaticamente pela trigger)
   nome: string
-  emprego: boolean // true = "Sim" (o tipo é empregado/usado), false = "Não"
+  /** OPCIONAL: 'Sim' | 'Não' | 'Ocupação de Função' | null (não informado) */
+  emprego: string | null
   created_at?: string
   updated_at?: string
 }

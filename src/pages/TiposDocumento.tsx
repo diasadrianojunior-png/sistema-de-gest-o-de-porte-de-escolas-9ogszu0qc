@@ -3,13 +3,6 @@ import { Loader2, Plus, Pencil, Trash2, Search, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
@@ -45,10 +38,12 @@ import {
   deleteTipoDocumento,
   getTiposDocumento,
   salvarTipoDocumento,
-  validarEmpregoTipoDocumento,
   validarNomeTipoDocumento,
 } from '@/services/tipos-documento'
 import type { TipoDocumento } from '@/types/gestao-escolar'
+
+const classeCampo =
+  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
 
 export default function TiposDocumento() {
   const { toast } = useToast()
@@ -64,9 +59,8 @@ export default function TiposDocumento() {
   const [editandoId, setEditandoId] = useState<string | null>(null)
   const [codigoForm, setCodigoForm] = useState('—')
   const [nomeForm, setNomeForm] = useState('')
-  const [empregoForm, setEmpregoForm] = useState<string>('') // '' | 'sim' | 'nao'
+  const [empregoForm, setEmpregoForm] = useState('') // '' (não informado) | valor textual
   const [erroNome, setErroNome] = useState<string | null>(null)
-  const [erroEmprego, setErroEmprego] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
   // Exclusão
@@ -110,7 +104,6 @@ export default function TiposDocumento() {
     setNomeForm('')
     setEmpregoForm('')
     setErroNome(null)
-    setErroEmprego(null)
     setDialogAberto(true)
   }
 
@@ -118,31 +111,25 @@ export default function TiposDocumento() {
     setEditandoId(t.id)
     setCodigoForm(t.codigo ?? '—')
     setNomeForm(t.nome ?? '')
-    setEmpregoForm(t.emprego ? 'sim' : 'nao')
+    setEmpregoForm(t.emprego ?? '')
     setErroNome(null)
-    setErroEmprego(null)
     setDialogAberto(true)
   }
 
   const salvar = async () => {
     const erroValidacaoNome = validarNomeTipoDocumento(nomeForm)
-    const erroValidacaoEmprego = validarEmpregoTipoDocumento(
-      empregoForm === '' ? null : empregoForm === 'sim',
-    )
-    if (erroValidacaoNome || erroValidacaoEmprego) {
+    if (erroValidacaoNome) {
       setErroNome(erroValidacaoNome)
-      setErroEmprego(erroValidacaoEmprego)
       return
     }
     setErroNome(null)
-    setErroEmprego(null)
     setSalvando(true)
     try {
       await salvarTipoDocumento({
         id: editandoId ?? undefined,
         codigo: editandoId ? codigoForm : undefined,
         nome: nomeForm,
-        emprego: empregoForm === 'sim',
+        emprego: empregoForm === '' ? null : empregoForm,
       })
       toast({
         title: editandoId ? 'Tipo de Documento atualizado' : 'Tipo de Documento criado',
@@ -283,15 +270,13 @@ export default function TiposDocumento() {
                         </TableCell>
                         <TableCell className="font-medium text-slate-900">{t.nome}</TableCell>
                         <TableCell>
-                          <span
-                            className={
-                              t.emprego
-                                ? 'inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800'
-                                : 'inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600'
-                            }
-                          >
-                            {t.emprego ? 'Sim' : 'Não'}
-                          </span>
+                          {t.emprego ? (
+                            <span className="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
+                              {t.emprego}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
                         </TableCell>
                         <TableCell className="text-right">
                           {podeEditar && (
@@ -375,35 +360,21 @@ export default function TiposDocumento() {
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="emprego-tipo-documento">
-                Emprego do Tipo de Documento <span className="text-red-500">*</span>
-              </Label>
-              <Select
+              <Label htmlFor="emprego-tipo-documento">Emprego do Tipo de Documento</Label>
+              <select
+                id="emprego-tipo-documento"
+                className={classeCampo}
                 value={empregoForm}
-                onValueChange={(v) => {
-                  setEmpregoForm(v)
-                  if (erroEmprego) setErroEmprego(null)
-                }}
+                onChange={(e) => setEmpregoForm(e.target.value)}
               >
-                <SelectTrigger
-                  id="emprego-tipo-documento"
-                  aria-invalid={!!erroEmprego}
-                  aria-describedby={erroEmprego ? 'erro-emprego-tipo-documento' : undefined}
-                >
-                  <SelectValue placeholder="Selecione..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="sim">Sim</SelectItem>
-                  <SelectItem value="nao">Não</SelectItem>
-                </SelectContent>
-              </Select>
-              {erroEmprego && (
-                <p id="erro-emprego-tipo-documento" className="text-xs text-red-600 font-medium">
-                  {erroEmprego}
-                </p>
-              )}
+                <option value="">—</option>
+                <option value="Sim">Sim</option>
+                <option value="Não">Não</option>
+                <option value="Ocupação de Função">Ocupação de Função</option>
+              </select>
               <p className="text-xs text-slate-500">
-                Define se o tipo de documento é empregado/usado pelo sistema.
+                Campo opcional — se deixar em "—", o valor fica como "não informado". "Ocupação de
+                Função" indica que o tipo se aplica ao processo de Ocupação de Funções.
               </p>
             </div>
           </div>
