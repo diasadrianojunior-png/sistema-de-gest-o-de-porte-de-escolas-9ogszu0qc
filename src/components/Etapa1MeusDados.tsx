@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Save } from 'lucide-react'
+import { Info, Loader2, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -83,7 +83,9 @@ const FORM_VAZIO: FormEtapa1 = {
  */
 export function Etapa1MeusDados({ anoLetivoAlvo, onGravado }: Etapa1MeusDadosProps) {
   const { toast } = useToast()
-  const [carregando, setCarregando] = useState(true)
+  // Inicia false: sem edital selecionado não há o que carregar (evita spinner eterno);
+  // o efeito abaixo só ativa o spinner quando há ano letivo alvo.
+  const [carregando, setCarregando] = useState(false)
   const [gravando, setGravando] = useState(false)
   const [form, setForm] = useState<FormEtapa1>(FORM_VAZIO)
 
@@ -253,6 +255,24 @@ export function Etapa1MeusDados({ anoLetivoAlvo, onGravado }: Etapa1MeusDadosPro
 
   const classeCampo =
     'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm'
+
+  // Sem edital selecionado não há ano letivo alvo: orienta em vez de girar eternamente
+  if (!anoLetivoAlvo && !carregando) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-start gap-2 py-8 text-sm text-muted-foreground">
+          <span className="flex items-center gap-2 font-medium text-foreground">
+            <Info className="h-4 w-4" /> Selecione o edital para começar
+          </span>
+          <p>
+            Selecione o edital acima (na linha "Edital de inscrição") para definir o ano letivo dos
+            seus dados — edital 2027 → dados de 2026. Após escolher o edital, o formulário carrega
+            automaticamente os seus dados daquele ano.
+          </p>
+        </CardContent>
+      </Card>
+    )
+  }
 
   if (carregando) {
     return (
@@ -526,7 +546,7 @@ export function Etapa1MeusDados({ anoLetivoAlvo, onGravado }: Etapa1MeusDadosPro
         </fieldset>
 
         <div className="flex justify-end">
-          <Button onClick={gravar} disabled={gravando}>
+          <Button onClick={gravar} disabled={gravando || !anoLetivoAlvo}>
             {gravando ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (

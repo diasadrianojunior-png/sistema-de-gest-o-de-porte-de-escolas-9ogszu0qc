@@ -261,45 +261,13 @@ export const InscricaoOcupacaoFuncoesPage = () => {
           {podeEditar && (
             <Card>
               <CardHeader>
-                <CardTitle>
-                  Etapa 1 — Atualização dos Meus Dados{' '}
-                  {etapa1Gravada && (
-                    <Badge variant="default" className="ml-2 align-middle">
-                      Gravada
-                    </Badge>
-                  )}
-                </CardTitle>
+                <CardTitle>Edital de inscrição *</CardTitle>
                 <CardDescription>
-                  Antes de manifestar interesse, atualize os seus dados (Profissional e a vaga por
-                  você ocupada no ano letivo {anoLetivoAlvo ?? '—'}, anterior ao ano do edital). É
-                  obrigatório gravar esta etapa antes de avançar.
-                  {!anoLetivoAlvo &&
-                    ' Selecione o edital abaixo para definir o ano letivo de referência.'}
+                  Selecione o edital para definir o ano letivo dos seus dados (Etapa 1 — ano do
+                  edital − 1) e as funções vinculadas (Etapa 2). Obrigatório antes de começar.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <Etapa1MeusDados anoLetivoAlvo={anoLetivoAlvo} onGravado={handleEtapa1Gravada} />
-              </CardContent>
-            </Card>
-          )}
-
-          {podeEditar && (
-            <Card className={!etapa1Gravada ? 'opacity-60' : undefined}>
-              <CardHeader>
-                <CardTitle>
-                  Etapa 2 — Nova inscrição{' '}
-                  {!etapa1Gravada && (
-                    <Badge variant="secondary" className="ml-2 align-middle">
-                      Bloqueada até gravar a Etapa 1
-                    </Badge>
-                  )}
-                </CardTitle>
-                <CardDescription>
-                  Somente editais com inscrição aberta são listados; as funções mostradas são as
-                  vinculadas ao edital selecionado.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
                 <div className="space-y-2">
                   <Label htmlFor="edital-ocupacao">Edital de inscrição *</Label>
                   <select
@@ -322,11 +290,58 @@ export const InscricaoOcupacaoFuncoesPage = () => {
                     </p>
                   )}
                 </div>
+              </CardContent>
+            </Card>
+          )}
 
+          {podeEditar && (
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  Etapa 1 — Atualização dos Meus Dados{' '}
+                  {etapa1Gravada && (
+                    <Badge variant="default" className="ml-2 align-middle">
+                      Gravada
+                    </Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  Antes de manifestar interesse, atualize os seus dados (Profissional e a vaga por
+                  você ocupada no ano letivo {anoLetivoAlvo ?? '—'}, anterior ao ano do edital). É
+                  obrigatório gravar esta etapa antes de avançar.
+                  {!anoLetivoAlvo &&
+                    ' Selecione o edital acima para definir o ano letivo de referência.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Etapa1MeusDados anoLetivoAlvo={anoLetivoAlvo} onGravado={handleEtapa1Gravada} />
+              </CardContent>
+            </Card>
+          )}
+
+          {podeEditar && (
+            <Card className={!etapa1Gravada ? 'opacity-60' : undefined}>
+              <CardHeader>
+                <CardTitle>
+                  Etapa 2 — Nova inscrição{' '}
+                  {!etapa1Gravada && (
+                    <Badge variant="secondary" className="ml-2 align-middle">
+                      Bloqueada até gravar a Etapa 1
+                    </Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  Somente editais com inscrição aberta são listados (seleção no topo da página); as
+                  funções mostradas são as vinculadas ao edital selecionado.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
                 <div className="space-y-2">
                   <Label>Funções (entre as vinculadas ao edital) *</Label>
                   {!editalId ? (
-                    <p className="text-xs text-muted-foreground">Selecione primeiro o edital.</p>
+                    <p className="text-xs text-muted-foreground">
+                      Selecione primeiro o edital no topo da página.
+                    </p>
                   ) : funcoesDoEdital.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
                       Este edital não tem funções vinculadas.
