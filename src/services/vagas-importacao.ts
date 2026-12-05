@@ -10,12 +10,26 @@
  * resolvido (resolvido → OCUPADA + vínculo em profissional_vagas; vazio/ambíguo/
  * inexistente → ABERTA). O STATUS da planilha é apenas informativo e NUNCA gera
  * exceção. TITULAR é só referência (profissional_titular_id) — NÃO gera vínculo.
+ *
+ * Casamento por semelhança (motor src/utils/similaridade.ts): aplicado como
+ * última camada de TITULAR/OCUPANTE, UNIDADE_ESCOLAR, FUNCAO e CARGO. O sistema
+ * SÓ SUGERE — nunca vincula em silêncio. Candidato único com score ≥ 0,92 vem
+ * pré-selecionado na prévia ("sugerido por semelhança"); dois ou mais
+ * candidatos viram exceção com lista de opções; nenhum candidato ≥ 0,80 vira a
+ * exceção "não encontrado" de antes. A RPC importar_vagas_lote NÃO muda: chega
+ * a ela o mesmo payload de ids resolvidos (ou pré-selecionados) de sempre.
  */
 import { supabase } from '@/lib/supabase/client'
 import { getCargos, getFuncoes } from '@/services/apoio'
 import { getUnidadesEscolares } from '@/services/unidades-escolares'
 import { carregarSheetJS } from '@/services/profissionais-importacao'
 import { normalizarTexto } from '@/components/LocalizacaoUnidadeSection'
+import {
+  SCORE_MINIMO_CANDIDATO,
+  SCORE_SUGESTAO_AUTOMATICA,
+  criarComparadorSemelhanca,
+  formatarScore,
+} from '@/utils/similaridade'
 import type { Cargo, Funcao, UnidadeEscolar } from '@/types/gestao-escolar'
 
 export const COLUNAS_ESPERADAS_VAGAS = [
@@ -32,10 +46,34 @@ export const COLUNAS_ESPERADAS_VAGAS = [
   'TURMA',
 ] as const
 
+export type CampoExcecaoVaga =
+  | 'CARGO'
+  | 'FUNCAO'
+  | 'ESCOLA'
+  | 'GENERO'
+  | 'TITULAR'
+  | 'OCUPANTE'
+  | 'GERAL'
+
+/** Opção apresentada na exceção quando há candidatos por semelhança. */
+export type OpcaoExcecao = {
+  /** id do item do catálogo a vincular (cargo/função/unidade/profissional). */
+  id: string | null
+  /** null = nenhuma opção (ex.: criar nova função). */
+  rotulo: string
+  score: number | null
+}
+
 export type ExcecaoImportacaoVaga = {
-  campo: 'CARGO' | 'FUNCAO' | 'ESCOLA' | 'GENERO' | 'TITULAR' | 'OCUPANTE' | 'GERAL'
+  campo: CampoExcecaoVaga
   original: string
   motivo: string
+  /** Candidatos por semelhança (vazio = sem sugestão). */
+  opcoes?: OpcaoExcecao[]
+  /** Índice da opção pré-selecionada na prévia (só quando é sugestão automática). */
+  indiceSugerido?: number
+  /** true quando o candidato único é ≥ 0,92 — sugestão pronta, resolução em 1 clique. */
+  sugerido?: boolean
 }
 
 export type LinhaPreviaVagas = {
@@ -50,6 +88,8 @@ export type LinhaPreviaVagas = {
   cargoOriginal: string
   funcaoOriginal: string
   escola: string
+  /** Nome do cadastro escolhido por decisão do usuário (sugestão/opção aceita). */
+  unidadeResolvidaNome?: string
   vinculo: string
   cargaHoraria: string
   cargoResolvido: string
@@ -86,6 +126,10 @@ export type PreviaImportacaoVagas = {
   /** ANO_LETIVO único da planilha (sugestão para a tela; o usuário prevalece). */
   anoLetivoSugerido: number | null
   excecoes: number
+  /** Exceções com sugestão pronta (único candidato ≥ 0,92) — resolução em 1 clique. */
+  excecoesComSugestao: number
+  /** Exceções sem nenhum candidato por semelhança ("não encontrado"). */
+  excecoesSemSugestao: number
   porFuncao: { funcao: string; quantidade: number }[]
 }
 
@@ -208,7 +252,7 @@ const normalizarStatusPlanilha = (valor: string): string => {
 
 export type ProfissionalResolvido = { id: string; nome: string }
 
-/** Mapa nome normalizado → profissionais ativos (para resolver TITULAR/OCUPANTE). */
+/** Mapa nome normalizado → profissionais ativos (igualdade exata de TITULAR/OCUPANTE). */
 const construirIndiceProfissionais = (profs: ProfissionalResolvido[]) => {
   const mapa = new Map<string, ProfissionalResolvido[]>()
   for (const p of profs) {
@@ -223,15 +267,24 @@ const construirIndiceProfissionais = (profs: ProfissionalResolvido[]) => {
 
 /**
  * Resolve um nome de TITULAR/OCUPANTE contra os profissionais ativos.
- * Comparação tolerante a case/acento/espaços (normalizarChave).
+ * Comparação tolerante a case/acento/espaços (normalizarChave), e quando a
+ * igualdade falha busca candidatos por semelhança (tokens/Levenshtein).
  * - 1 correspondência → resolvido;
  * - mais de uma → ambíguo (exceção — o usuário decide por linha);
- * - nenhuma → inexistente (exceção). Sem resolução a vaga permanece ABERTA.
+ * - nenhuma igualdade → candidatos por semelhança: 1 único ≥ 0,92 vira sugestão
+ *   pré-selecionada (o usuário aceita/rejeita na prévia); ≥ 2 vira exceção com
+ *   lista de opções; nenhum ≥ 0,80 vira "não encontrado" (exceção como antes).
  */
 const resolverProfissionalPorNome = (
   nome: string,
+  campo: CampoExcecaoVaga,
   indice: Map<string, ProfissionalResolvido[]>,
-): { profissional: ProfissionalResolvido | null; motivo: string } => {
+  comparador: ComparadorProfissionais | null,
+): {
+  profissional: ProfissionalResolvido | null
+  motivo: string
+  excecao?: ExcecaoImportacaoVaga
+} => {
   const chave = normalizarChave(nome)
   if (!chave) return { profissional: null, motivo: '' }
   const lista = indice.get(chave) ?? []
@@ -240,13 +293,65 @@ const resolverProfissionalPorNome = (
     return {
       profissional: null,
       motivo: `Nome ambíguo: ${lista.length} profissionais ativos com este nome — decidir manualmente`,
+      excecao: {
+        campo,
+        original: nome,
+        motivo: `Nome ambíguo: ${lista.length} profissionais ativos com este nome — decidir manualmente`,
+        opcoes: lista.map((p) => ({ id: p.id, rotulo: p.nome, score: null })),
+      },
+    }
+  }
+
+  const candidatos = comparador ? comparador.listar(nome, SCORE_MINIMO_CANDIDATO) : []
+  if (candidatos.length === 0) {
+    return {
+      profissional: null,
+      motivo: 'Profissional não encontrado entre os profissionais ativos do cadastro',
+    }
+  }
+  if (candidatos.length === 1 && candidatos[0].score >= SCORE_SUGESTAO_AUTOMATICA) {
+    return {
+      profissional: null,
+      motivo: `Profissional não casado por igualdade — sugerido por semelhança (${Math.round(
+        candidatos[0].score * 100,
+      )}%): ${candidatos[0].bruto}`,
+      excecao: {
+        campo,
+        original: nome,
+        motivo: 'Profissional não casado por igualdade — sugerido por semelhança',
+        opcoes: candidatos.map((c) => ({ id: c.item.id, rotulo: c.bruto, score: c.score })),
+        indiceSugerido: 0,
+        sugerido: true,
+      },
     }
   }
   return {
     profissional: null,
-    motivo: 'Profissional não encontrado entre os profissionais ativos do cadastro',
+    motivo:
+      candidatos.length > 1
+        ? `Nome ambíguo por semelhança: ${candidatos.length} candidatos plausíveis — decidir manualmente`
+        : `Profissional não casado por igualdade — candidato por semelhança abaixo do corte de sugestão automática (${Math.round(
+            candidatos[0].score * 100,
+          )}%)`,
+    excecao: {
+      campo,
+      original: nome,
+      motivo: `Nome ambíguo por semelhança: ${candidatos.length} candidatos plausíveis — decidir manualmente`,
+      opcoes: candidatos.map((c) => ({ id: c.item.id, rotulo: c.bruto, score: c.score })),
+    },
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Comparadores de semelhança (catálogo pré-processado)                */
+/* ------------------------------------------------------------------ */
+
+export type ComparadorProfissionais = ReturnType<
+  typeof criarComparadorSemelhanca<ProfissionalResolvido>
+>
+export type ComparadorCargos = ReturnType<typeof criarComparadorSemelhanca<Cargo>>
+export type ComparadorFuncoes = ReturnType<typeof criarComparadorSemelhanca<Funcao>>
+export type ComparadorUnidades = ReturnType<typeof criarComparadorSemelhanca<UnidadeEscolar>>
 
 /* ------------------------------------------------------------------ */
 /* Classificação de CARGO                                              */
@@ -291,7 +396,8 @@ const casarCargoNoCatalogo = (
   valor: string,
   genero: string,
   cargos: Cargo[],
-): { cargo: Cargo | null; motivo?: string } => {
+  comparador: ComparadorCargos | null,
+): { cargo: Cargo | null; motivo?: string; opcoes?: OpcaoExcecao[] } => {
   const chave = normalizarChave(valor)
   if (!chave) return { cargo: null }
 
@@ -320,6 +426,21 @@ const casarCargoNoCatalogo = (
   const parcial = cargos.find((c) => normalizarChave(c.nome).startsWith(chave))
   if (parcial) return { cargo: parcial }
 
+  // 4) Semelhança (última camada antes da exceção) — nunca vincula em silêncio.
+  const candidatos = comparador ? comparador.listar(valor, SCORE_MINIMO_CANDIDATO) : []
+  if (candidatos.length > 0) {
+    return {
+      cargo: null,
+      motivo:
+        candidatos.length === 1
+          ? `Cargo sem correspondência exata — sugerido por semelhança (${Math.round(
+              candidatos[0].score * 100,
+            )}%): ${candidatos[0].bruto}`
+          : `Cargo sem correspondência exata — ${candidatos.length} cargos plausíveis no catálogo — decidir manualmente`,
+      opcoes: candidatos.map((c) => ({ id: c.item.id, rotulo: c.bruto, score: c.score })),
+    }
+  }
+
   return { cargo: null, motivo: `Cargo "${valor}" não encontrado no catálogo de cargos` }
 }
 
@@ -327,6 +448,7 @@ const classificarCargo = (
   valor: string,
   genero: string,
   cargos: Cargo[],
+  comparador: ComparadorCargos | null,
 ): { cargo: Cargo | null; excecao?: ExcecaoImportacaoVaga } => {
   const original = String(valor ?? '').trim()
   if (!original) return { cargo: null }
@@ -344,7 +466,7 @@ const classificarCargo = (
   if (isCargoComissionado(original)) {
     return { cargo: null } // decisão vem da FUNCAO
   }
-  const r = casarCargoNoCatalogo(original, genero, cargos)
+  const r = casarCargoNoCatalogo(original, genero, cargos, comparador)
   if (r.cargo) return { cargo: r.cargo }
   return {
     cargo: null,
@@ -352,6 +474,13 @@ const classificarCargo = (
       campo: 'CARGO',
       original,
       motivo: r.motivo ?? 'Cargo sem correspondência no catálogo',
+      opcoes: r.opcoes,
+      ...(r.opcoes &&
+      r.opcoes.length === 1 &&
+      r.opcoes[0].score !== null &&
+      r.opcoes[0].score >= SCORE_SUGESTAO_AUTOMATICA
+        ? { indiceSugerido: 0, sugerido: true }
+        : {}),
     },
   }
 }
@@ -474,9 +603,38 @@ const funcaoPorCodigoOuNome = (alvo: string, funcoes: Funcao[]): Funcao | null =
   )
 }
 
-type SegmentoResultado = { funcao: Funcao | null; turma: string; excecao?: ExcecaoImportacaoVaga }
+type SegmentoResultado = {
+  funcao: Funcao | null
+  turma: string
+  excecao?: ExcecaoImportacaoVaga
+}
 
-const classificarSegmentoFuncao = (valor: string, funcoes: Funcao[]): SegmentoResultado => {
+const excecaoFuncaoComOpcoes = (
+  original: string,
+  candidatos: { item: Funcao; score: number }[],
+): ExcecaoImportacaoVaga => ({
+  campo: 'FUNCAO',
+  original,
+  motivo:
+    candidatos.length === 1
+      ? `Função sem correspondência — sugerido por semelhança (${Math.round(
+          candidatos[0].score * 100,
+        )}%): ${candidatos[0].bruto}`
+      : `Função sem correspondência — ${candidatos.length} funções plausíveis no catálogo — decidir manualmente`,
+  opcoes: [
+    ...candidatos.map((c) => ({ id: c.item.id, rotulo: c.bruto, score: c.score })),
+    { id: null, rotulo: 'Criar nova função', score: null },
+  ],
+  ...(candidatos.length === 1 && candidatos[0].score >= SCORE_SUGESTAO_AUTOMATICA
+    ? { indiceSugerido: 0, sugerido: true }
+    : {}),
+})
+
+const classificarSegmentoFuncao = (
+  valor: string,
+  funcoes: Funcao[],
+  comparadorFuncoes: ComparadorFuncoes | null,
+): SegmentoResultado => {
   const original = String(valor ?? '').trim()
   if (!original) return { funcao: null, turma: '' }
 
@@ -563,6 +721,7 @@ const classificarSegmentoFuncao = (valor: string, funcoes: Funcao[]): SegmentoRe
     return {
       funcao: null,
       turma: '',
+      exceção: undefined,
       excecao: {
         campo: 'FUNCAO',
         original,
@@ -571,350 +730,14 @@ const classificarSegmentoFuncao = (valor: string, funcoes: Funcao[]): SegmentoRe
     }
   }
 
-  // "Regente 2 / Suporte" combinado cai na regra (g) do chamador; aqui cai o fallback:
+  // Fallback (antes: exceção seca). Agora: candidatos por semelhança no catálogo,
+  // incluindo a opção "Criar nova função" (padrão FUN-0070+, decisão do usuário).
+  const candidatos = comparadorFuncoes
+    ? comparadorFuncoes.listar(original, SCORE_MINIMO_CANDIDATO)
+    : []
   return {
     funcao: null,
     turma: '',
-    excecao: {
-      campo: 'FUNCAO',
-      original,
-      motivo: 'Função sem correspondência no catálogo — decidir manualmente',
-    },
+    excecao: excecaoFuncaoComOpcoes(original, candidatos),
   }
-}
-
-/**
- * g) Valores combinados tipo "Infantil 1 / Infantil 4", "Inf 2 - Suporte / Inf 1 - Suporte",
- *    "Limpeza / Cozinha - Readaptada", "R2 / Suporte / Coordenação Pedagógica":
- *    processa por segmento (separadores " / ", " / " com espaço) com as MESMAS regras.
- */
-const classificarFuncaoCombinada = (valor: string, funcoes: Funcao[]): SegmentoResultado => {
-  const original = String(valor ?? '').trim()
-  const segmentos = original
-    .split(/\s*[/|]\s*/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-
-  if (segmentos.length <= 1) return classificarSegmentoFuncao(original, funcoes)
-
-  let funcao: Funcao | null = null
-  const turmas: string[] = []
-  let excecao: ExcecaoImportacaoVaga | undefined
-
-  for (const seg of segmentos) {
-    const r = classificarSegmentoFuncao(seg, funcoes)
-    if (r.funcao && !funcao) funcao = r.funcao
-    if (r.turma) turmas.push(r.turma)
-    if (r.excecao && !excecao) excecao = r.excecao
-  }
-
-  if (turmas.length) {
-    return { funcao, turma: turmas.join(' / '), excecao }
-  }
-  return { funcao, turma: '', excecao }
-}
-
-/* ------------------------------------------------------------------ */
-/* Leitura do XLSX                                                     */
-/* ------------------------------------------------------------------ */
-
-const pegaColuna = (row: Record<string, unknown>, nomes: string[]): string => {
-  const chaves = Object.keys(row)
-  for (const alvo of nomes) {
-    const chaveReal = chaves.find((c) => normalizarChave(c) === normalizarChave(alvo))
-    if (chaveReal) {
-      const valor = row[chaveReal]
-      if (valor === null || valor === undefined) return ''
-      return String(valor).trim()
-    }
-  }
-  return ''
-}
-
-const COLUNA_CARGO = ['CARGO', 'CARGO EFETIVO', 'DESCRIÇÃO DO CARGO']
-const COLUNA_FUNCAO = ['FUNCAO', 'FUNÇÃO', 'FUNCAO EXERCIDA', 'DESCRIÇÃO DA FUNÇÃO']
-const COLUNA_ESCOLA = ['ESCOLA', 'UNIDADE_ESCOLAR', 'UNIDADE ESCOLAR', 'UNIDADE']
-const COLUNA_NOME = ['NOME', 'NOME DO PROFISSIONAL', 'SERVIDOR']
-const COLUNA_GENERO = ['GENERO', 'GÊNERO', 'SEXO']
-const COLUNA_VINCULO = ['VINCULO', 'VÍNCULO', 'TIPO DE VINCULO']
-const COLUNA_CARGA = ['CARGA HORARIA', 'CARGA HORÁRIA', 'CH']
-const COLUNA_MATRICULA = ['MATRICULA', 'MATRÍCULA']
-const COLUNA_CODIGO = ['CODIGO', 'CÓDIGO', 'CODIGO_ORIGEM']
-const COLUNA_ANO_LETIVO = ['ANO_LETIVO', 'ANO LETIVO', 'ANO']
-const COLUNA_PERIODO = ['PERIODO', 'PERÍODO']
-const COLUNA_MODALIDADE = ['MODALIDADE']
-const COLUNA_STATUS = ['STATUS', 'SITUACAO', 'SITUAÇÃO']
-const COLUNA_TITULAR = ['TITULAR', 'PROFISSIONAL TITULAR']
-const COLUNA_OCUPANTE = ['OCUPANTE', 'PROFISSIONAL OCUPANTE', 'OCUPANTE DA VAGA']
-const COLUNA_TURMA = ['TURMA']
-
-export const previaImportacaoVagas = async (arquivo: File): Promise<PreviaImportacaoVagas> => {
-  const XLSX = await carregarSheetJS()
-  const buffer = await arquivo.arrayBuffer()
-  const workbook = XLSX.read(buffer, { type: 'array' })
-  const primeira = workbook.SheetNames[0]
-  const sheet = workbook.Sheets[primeira]
-  const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' }) as Record<string, unknown>[]
-
-  const [cargos, funcoes, unidades] = await Promise.all([
-    getCargos(),
-    getFuncoes(),
-    getUnidadesEscolares(),
-  ])
-
-  const nomesUnidades = new Set(unidades.map((u) => normalizarChave(u.nome)))
-
-  // Profissionais ativos para resolver TITULAR/OCUPANTE por nome (case/acento/espaços).
-  const { data: profsData, error: profsError } = await supabase
-    .from('profissionais')
-    .select('id, nome')
-    .eq('ativo', true)
-  if (profsError) throw new Error(profsError.message)
-  const indiceProfissionais = construirIndiceProfissionais(
-    (profsData ?? []) as ProfissionalResolvido[],
-  )
-
-  const linhas: LinhaPreviaVagas[] = []
-  const anosPlanilha = new Set<number>()
-  let comFuncao = 0
-  let semFuncaoSoTurma = 0
-  let comOcupante = 0
-  let totalExcecoes = 0
-
-  rows.forEach((row, idx) => {
-    const nome = pegaColuna(row, COLUNA_NOME)
-    const matricula = pegaColuna(row, COLUNA_MATRICULA)
-    const genero = pegaColuna(row, COLUNA_GENERO)
-    const codigo = pegaColuna(row, COLUNA_CODIGO)
-    const anoPlanilha = pegaColuna(row, COLUNA_ANO_LETIVO)
-    const cargoOriginal = pegaColuna(row, COLUNA_CARGO)
-    const funcaoOriginal = pegaColuna(row, COLUNA_FUNCAO)
-    const escola = pegaColuna(row, COLUNA_ESCOLA)
-    const periodoPlanilha = pegaColuna(row, COLUNA_PERIODO)
-    const modalidadePlanilha = pegaColuna(row, COLUNA_MODALIDADE)
-    const statusPlanilha = pegaColuna(row, COLUNA_STATUS)
-    const titularNome = pegaColuna(row, COLUNA_TITULAR)
-    const ocupanteNome = pegaColuna(row, COLUNA_OCUPANTE)
-    const turmaDireta = pegaColuna(row, COLUNA_TURMA)
-    const vinculo = pegaColuna(row, COLUNA_VINCULO)
-    const cargaHoraria = pegaColuna(row, COLUNA_CARGA)
-
-    const excecoes: ExcecaoImportacaoVaga[] = []
-
-    const c = classificarCargo(cargoOriginal, genero, cargos)
-    if (c.excecao) excecoes.push(c.excecao)
-
-    const f = classificarFuncaoCombinada(funcaoOriginal, funcoes)
-    if (f.excecao) excecoes.push(f.excecao)
-
-    if (escola && !nomesUnidades.has(normalizarChave(escola))) {
-      excecoes.push({
-        campo: 'ESCOLA',
-        original: escola,
-        motivo: 'Unidade escolar não encontrada no cadastro (vínculo é pelo nome)',
-      })
-    }
-
-    // TITULAR/OCUPANTE: nomes → profissionais ativos. Ambíguo/inexistente vira
-    // exceção (o usuário decide); sem resolução a vaga permanece ABERTA.
-    const titular = resolverProfissionalPorNome(titularNome, indiceProfissionais)
-    if (titularNome && titular.motivo) {
-      excecoes.push({ campo: 'TITULAR', original: titularNome, motivo: titular.motivo })
-    }
-    const ocupante = resolverProfissionalPorNome(ocupanteNome, indiceProfissionais)
-    if (ocupanteNome && ocupante.motivo) {
-      excecoes.push({ campo: 'OCUPANTE', original: ocupanteNome, motivo: ocupante.motivo })
-    }
-
-    const periodo = normalizarPeriodo(periodoPlanilha)
-    const modalidade = normalizarModalidade(modalidadePlanilha)
-    // TURMA da coluna tem precedência; sem coluna, usa a extraída da FUNCAO.
-    const turma = turmaDireta || f.turma
-
-    // REGRA CENTRAL: o status decorre SÓ do ocupante resolvido. O STATUS da
-    // planilha é informativo — nenhum valor gera exceção.
-    const statusResultante: 'OCUPADA' | 'ABERTA' = ocupante.profissional ? 'OCUPADA' : 'ABERTA'
-
-    const anoNumero = Number(apenasDigitos(anoPlanilha))
-    if (anoNumero >= 2020 && anoNumero <= 2040) anosPlanilha.add(anoNumero)
-
-    if (ocupante.profissional) comOcupante += 1
-
-    const linhaNum = idx + 2 // linha 1 é o cabeçalho
-    const temExcecao = excecoes.length > 0
-
-    if (!temExcecao) {
-      if (f.funcao) comFuncao += 1
-      else if (turma) semFuncaoSoTurma += 1
-    } else {
-      totalExcecoes += 1
-    }
-
-    linhas.push({
-      linha: linhaNum,
-      matricula,
-      nome,
-      genero,
-      codigo,
-      anoLetivoPlanilha: anoPlanilha,
-      cargoOriginal,
-      funcaoOriginal,
-      escola,
-      vinculo,
-      cargaHoraria,
-      cargoResolvido: c.cargo
-        ? rotuloCargo({ codigo: c.cargo.codigo ?? '', nome: c.cargo.nome })
-        : '',
-      cargoId: c.cargo?.id ?? null,
-      funcaoResolvida: f.funcao ? `${f.funcao.codigo} — ${f.funcao.nome}` : '',
-      funcaoId: f.funcao?.id ?? null,
-      turma,
-      periodo,
-      periodoPlanilha,
-      modalidade,
-      modalidadePlanilha,
-      statusPlanilha: normalizarStatusPlanilha(statusPlanilha),
-      statusResultante,
-      titularNome,
-      titularResolvido: titular.profissional?.nome ?? '',
-      titularId: titular.profissional?.id ?? null,
-      ocupanteNome,
-      ocupanteResolvido: ocupante.profissional?.nome ?? '',
-      ocupanteId: ocupante.profissional?.id ?? null,
-      excecoes,
-    })
-  })
-
-  const porFuncao = new Map<string, number>()
-  for (const l of linhas) {
-    const chave = l.funcaoResolvida || (l.turma ? `(só turma) ${l.turma}` : '(sem função)')
-    porFuncao.set(chave, (porFuncao.get(chave) ?? 0) + 1)
-  }
-
-  const anoUnico = anosPlanilha.size === 1 ? [...anosPlanilha][0] : null
-
-  return {
-    arquivoNome: arquivo.name,
-    linhas,
-    totalLinhas: linhas.length,
-    comFuncao,
-    semFuncaoSoTurma,
-    comOcupante,
-    anoLetivoSugerido: anoUnico,
-    excecoes: totalExcecoes,
-    porFuncao: [...porFuncao.entries()]
-      .map(([funcao, quantidade]) => ({ funcao, quantidade }))
-      .sort((a, b) => b.quantidade - a.quantidade),
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Gravação / Reversão (RPCs server-side)                              */
-/* ------------------------------------------------------------------ */
-
-export type UsuarioImportacao = { nome: string; email: string }
-
-const mapearLinhaParaRpc = (l: LinhaPreviaVagas, anoLetivo: number): VagaLinhaPayload => ({
-  linha: String(l.linha),
-  // CODIGO da planilha vira codigo_origem (idempotência da reimportação);
-  // sem CODIGO, planilhas antigas caem no marcador IMPV- pela matrícula.
-  codigo_origem:
-    l.codigo || (apenasDigitos(l.matricula) ? `IMPV-${apenasDigitos(l.matricula)}-${l.linha}` : ''),
-  ano_letivo: anoLetivo,
-  unidade_nome: l.escola,
-  cargo_id: l.cargoId,
-  funcao_id: l.funcaoId,
-  funcao_texto: l.funcaoResolvida,
-  periodo: l.periodo,
-  modalidade: l.modalidade || 'FIXO',
-  // Informativo: a RPC decide o status gravado pelo ocupante resolvido.
-  status: l.statusResultante,
-  titular_id: l.titularId,
-  titular_nome: l.titularResolvido || l.titularNome,
-  ocupante_id: l.ocupanteId,
-  ocupante_nome: l.ocupanteResolvido || l.ocupanteNome,
-  turma_nome: l.turma,
-  observacao:
-    l.vinculo || l.cargaHoraria
-      ? `Vínculo: ${l.vinculo}${l.cargaHoraria ? ` — Carga horária: ${l.cargaHoraria}` : ''}`.trim()
-      : '',
-  excecoes: l.excecoes,
-})
-
-export const gravarImportacaoVagas = async (
-  previa: PreviaImportacaoVagas,
-  anoLetivo: number,
-  usuario: UsuarioImportacao,
-): Promise<{ sucesso: boolean; resultado?: ResultadoGravacaoVagas; erro?: string }> => {
-  try {
-    const payload = previa.linhas.map((l) => mapearLinhaParaRpc(l, anoLetivo))
-    const { data, error } = await supabase.rpc('importar_vagas_lote', {
-      p_arquivo_nome: previa.arquivoNome,
-      p_linhas: payload,
-      p_usuario_nome: usuario.nome,
-      p_usuario_email: usuario.email,
-    })
-    if (error) return { sucesso: false, erro: error.message }
-    return { sucesso: true, resultado: data as ResultadoGravacaoVagas }
-  } catch (e) {
-    return { sucesso: false, erro: e instanceof Error ? e.message : 'Erro inesperado na gravação' }
-  }
-}
-
-export const reverterImportacaoVagas = async (
-  loteId: string,
-  usuario: UsuarioImportacao,
-): Promise<{ sucesso: boolean; vagasRemovidas?: number; erro?: string }> => {
-  try {
-    const { data, error } = await supabase.rpc('reverter_importacao_vagas', {
-      p_lote_id: loteId,
-      p_usuario_nome: usuario.nome,
-      p_usuario_email: usuario.email,
-    })
-    if (error) return { sucesso: false, erro: error.message }
-    const r = data as { vagas_removidas?: number }
-    return { sucesso: true, vagasRemovidas: r?.vagas_removidas ?? 0 }
-  } catch (e) {
-    return { sucesso: false, erro: e instanceof Error ? e.message : 'Erro inesperado na reversão' }
-  }
-}
-
-export const carregarLotesImportacaoVagas = async (limite = 10): Promise<LoteImportacaoVagas[]> => {
-  const { data, error } = await supabase
-    .from('importacoes_vagas_lote')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(limite)
-  if (error) throw new Error(error.message)
-  return (data ?? []) as LoteImportacaoVagas[]
-}
-
-export const carregarExcecoesDoLoteVagas = async (
-  loteId: string,
-): Promise<ExcecaoGravadaVaga[]> => {
-  const { data, error } = await supabase
-    .from('importacoes_vagas_excecoes')
-    .select('*')
-    .eq('importacao_lote_id', loteId)
-    .order('linha', { ascending: true })
-  if (error) throw new Error(error.message)
-  return (data ?? []) as ExcecaoGravadaVaga[]
-}
-
-export type ExcecaoGravadaVaga = {
-  id: string
-  importacao_lote_id: string
-  linha: number | null
-  unidade_nome: string | null
-  codigo_origem: string | null
-  campo: string
-  original: string
-  motivo: string
-  resolvido: boolean
-  created_at: string
-}
-
-export const carregarUltimoLoteGravado = async (): Promise<LoteImportacaoVagas | null> => {
-  const lotes = await carregarLotesImportacaoVagas(1)
-  return lotes[0] ?? null
 }

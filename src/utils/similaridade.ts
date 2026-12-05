@@ -21,6 +21,14 @@ export const SCORE_SUGESTAO_AUTOMATICA = 0.92
 export interface CandidatoSemelhanca<T> {
   item: T
   score: number
+  /** Nome bruto (não normalizado) do candidato — para exibir na prévia. */
+  bruto: string
+}
+
+/** Catálogo pré-processado para busca por semelhança. */
+export interface ComparadorSemelhanca<T> {
+  /** Candidatos com score ≥ scoreMinimo, do melhor para o pior. */
+  listar(valor: string, scoreMinimo?: number): CandidatoSemelhanca<T>[]
 }
 
 /**
@@ -49,17 +57,12 @@ export function criarComparadorSemelhanca<T>(
       const candidatos: CandidatoSemelhanca<T>[] = []
       for (const e of entradas) {
         const score = pontuar(alvo, tokensAlvo, e.chave, e.tokens)
-        if (score >= scoreMinimo) candidatos.push({ item: e.item, score })
+        if (score >= scoreMinimo) candidatos.push({ item: e.item, score, bruto: e.bruto })
       }
       candidatos.sort((a, b) => b.score - a.score || a.bruto.localeCompare(b.bruto, 'pt-BR'))
       return candidatos
     },
   }
-}
-
-export interface ComparadorSemelhanca<T> {
-  /** Candidatos com score ≥ scoreMinimo, do melhor para o pior. */
-  listar(valor: string, scoreMinimo?: number): CandidatoSemelhanca<T>[]
 }
 
 /** Igualdade normalizada (camada 1) — usada quando o chamador quer só o exato. */
@@ -68,6 +71,11 @@ export function casamentoExato<T>(comparador: ComparadorSemelhanca<T>, valor: st
   if (alvo === '') return null
   const achado = comparador.listar(alvo, 1)
   return achado.length > 0 && achado[0].score === 1 ? achado[0].item : null
+}
+
+/** Formata o score (0..1) como percentual inteiro para exibição na prévia. */
+export function formatarScore(score: number): string {
+  return `${Math.round(score * 100)}%`
 }
 
 // ---------------------------------------------------------------------------
